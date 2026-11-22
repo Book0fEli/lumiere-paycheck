@@ -1,0 +1,14 @@
+{
+  "name": "lumiere-paycheck",
+  "owner": {
+    "name": "Lumière LLC",
+    "email": "hello@lumierepaycheck.org"
+  },
+  "plugins": [
+    {
+      "name": "lumiere-paycheck",
+      "source": "./",
+      "description": "Check x402 endpoints before your AI agent pays: grades from real paid tests, allow-or-deny payment checks, receipts."
+    }
+  ]
+}

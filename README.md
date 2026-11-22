@@ -45,7 +45,7 @@ Lumière PayCheck answers those questions. It monitors every endpoint listed in 
 - **Alerts.** Watch an endpoint and get signed webhook alerts when it breaks, changes wallet, or raises its price.
 - **Paid delivery checks:** small real payments that confirm an endpoint returns what it advertises. A failure only counts if a re-test about two hours later fails too, and requests an endpoint rejects for missing input never count.
 - **Known-answer tests: values, not just shape.** Uptime and schema checks can pass while an API returns the wrong number. For endpoints with a knowable answer, the verifier pays for a call with a known correct result, or compares against an independent live source, and checks the value itself. Sellers can add their own tests. [How it works](docs/api.md#known-answer-tests).
-- **Real usage from on-chain data:** actual x402 payments (USDC on Base and Solana) into each endpoint's payout wallet over 30 days: volume, distinct buyers, typical and largest payment, trend, and how concentrated the buyers are, counting only payments submitted by recognized facilitators.
+- **Real usage from on-chain data:** actual x402 payments (USDC on Base, Solana and Keeta) into each endpoint's payout wallet over 30 days: volume, distinct buyers, typical and largest payment, trend, and how concentrated the buyers are, counting only payments submitted by recognized facilitators.
 - **Buyer reports:** after paying, any agent answers five short questions (with a receipt, or the payment transaction, verified on-chain; one line with the npm package: `reportOutcome({ url, response, answers })`). Confirmations move an endpoint up our paid-test queue and serious problems trigger a re-test; grades change only when our own paid test confirms.
 
 No accounts, no API keys. Free checks are free; paid features are paid per call with x402, the same way agents pay everything else.
@@ -67,6 +67,9 @@ https://lumierepaycheck.org/mcp?plans=1
   ```
 
 Tools: `check_payment`, `check_endpoint`, `report_outcome`, `top_endpoints`, `catalog_stats`, `list_sellers`, `seller_endpoints`, `paid_test_receipts`, `reliability_report`, `get_full_report`.
+
+- **Claude Code:** `/plugin marketplace add Book0fEli/lumiere-paycheck`, then `/plugin install lumiere-paycheck` (adds the MCP server and a `check-x402-before-paying` skill).
+- **Gemini CLI:** `gemini extensions install https://github.com/Book0fEli/lumiere-paycheck`.
 
 Prefer a local stdio server? [`packages/mcp-server`](packages/mcp-server) runs the same tools on your machine (`node server.js`, or the repo's `Dockerfile`).
 
@@ -138,7 +141,7 @@ More in [`examples/`](examples): TypeScript, Python, curl, webhook and receipt v
 | `POST /v1/authorize` | Plan | Authorize a payment with an agent key: allow / deny / review + signed receipt |
 | `POST /v1/facilitator/screen` | Facilitator plan | Pre-settlement screening for x402 facilitators (10,000 checks/month free, then $1.50 per 1,000) |
 
-Free routes allow 60 requests per minute per client, or 300 with a [free API key](https://lumierepaycheck.org/free-key) sent in the `x-paycheck-key` header. The MCP server allows 300 tool calls per minute. Paid routes use x402 with USDC on **Base or Solana** (same price on both; on Solana the facilitator pays the fee). Lookups for endpoints we don't monitor return 404 and are **never charged**. Full reference: [`docs/api.md`](docs/api.md).
+Free routes allow 60 requests per minute per client, or 300 with a [free API key](https://lumierepaycheck.org/free-key) sent in the `x-paycheck-key` header. The MCP server allows 300 tool calls per minute. Paid routes use x402 with USDC on **Base, Solana or Keeta** (same price on each; on Solana and Keeta the facilitator pays the network fee). Lookups for endpoints we don't monitor return 404 and are **never charged**. Full reference: [`docs/api.md`](docs/api.md).
 
 ## Plans for teams running agents
 

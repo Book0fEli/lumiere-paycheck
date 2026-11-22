@@ -1,0 +1,37 @@
+{
+  "name": "lumiere-paycheck",
+  "version": "1.10.0",
+  "description": "Check x402 endpoints before your AI agent pays: grades from real paid tests, allow-or-deny payment checks, receipts.",
+  "author": {
+    "name": "Lumière LLC",
+    "email": "hello@lumierepaycheck.org",
+    "url": "https://lumierepaycheck.org"
+  },
+  "homepage": "https://lumierepaycheck.org",
+  "repository": "https://github.com/Book0fEli/lumiere-paycheck",
+  "license": "MIT",
+  "keywords": [
+    "x402",
+    "ai-agents",
+    "agent-payments",
+    "mcp",
+    "usdc",
+    "payments",
+    "api-monitoring",
+    "claude-code",
+    "cursor"
+  ],
+  "skills": [
+    "./skills"
+  ],
+  "mcpServers": "./.mcp.json",
+  "category": "developer-tools",
+  "tags": [
+    "x402",
+    "payments",
+    "ai-agents",
+    "mcp",
+    "security"
+  ],
+  "logo": "https://lumierepaycheck.org/brand/app-icon-512.png"
+}

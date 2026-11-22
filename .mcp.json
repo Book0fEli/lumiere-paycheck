@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "lumiere-paycheck": {
+      "type": "http",
+      "url": "https://lumierepaycheck.org/mcp?plans=1"
+    }
+  }
+}

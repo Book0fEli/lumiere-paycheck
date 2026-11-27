@@ -208,6 +208,10 @@ Deterministic and public. **No one can pay for a better grade.**
   <img src="assets/4-pricing.png" alt="Pricing" width="820">
 </p>
 
+## MPP endpoints
+
+PayCheck also monitors endpoints that take payment over MPP (the Machine Payments Protocol, `WWW-Authenticate: Payment`), from the [mpp.dev](https://mpp.dev/services) catalog: Tempo charges and card (Stripe) charges get the same uptime, price and payout-wallet checks as x402, and `check_payment` accepts their quotes (`network` `tempo:4217` or `stripe`). Sellers can fund a paid test of an MPP endpoint on Tempo or by card. See [MPP endpoints](https://lumierepaycheck.org/docs/mpp).
+
 ## For sellers
 
 Every monitored endpoint has a public page and a badge that updates on its own:

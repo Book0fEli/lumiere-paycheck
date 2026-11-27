@@ -15,6 +15,8 @@ Lumière PayCheck grades x402 endpoints from monitoring and real paid tests, and
 
 Without MCP, the same check is `POST https://lumierepaycheck.org/v1/check-payment` with a JSON body `{ "url", "amount", "payTo" }`.
 
+MPP endpoints (a 402 with `WWW-Authenticate: Payment`, the Machine Payments Protocol) are checked the same way: decode the challenge's `request` and send its `recipient` as `payTo`, its `amount` as is, its `currency` as `asset`, and `network` `tempo:4217`. Details: https://lumierepaycheck.org/docs/mpp
+
 ## Choosing a seller
 
 - `check_endpoint` gives one endpoint's grade and verdict (proceed, caution or avoid).

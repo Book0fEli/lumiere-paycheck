@@ -6,7 +6,7 @@ const MAX_URLS = 5;
 
 // Endpoint URLs from the issue (up to 5): the form's "### Endpoint URL" field, other ways of writing it, or the
 // title. See issue-url.js.
-const { urlsFrom, pendingNoUrl, noUrlMessage } = require("./issue-url.js");
+const { urlsFrom, pendingNoUrl, noUrlMessage, neverAnswered } = require("./issue-url.js");
 const endpointsFrom = (body, title) => urlsFrom(body, title, MAX_URLS);
 
 // The "Re-test" column: queued, not needed (and why, in the text below), or already asked for today.
@@ -216,6 +216,8 @@ module.exports.sweep = async ({ github, context, fetchImpl = fetch, now = Date.n
     .filter(i => !i.pull_request && /^grade dispute/i.test(i.title || "") && !hasLabel(i, "grade-dispute"));
   for (const issue of unread.slice(0, 20)) {
     try {
+      // Never answered at all (its "opened" run was cancelled or failed): answer it now, as if just opened.
+      if (await neverAnswered({ github, repo, issue })) { retried.push(`#${issue.number}: ${await module.exports({ github, context: { repo, payload: { issue } }, fetchImpl })}`); continue; }
       const p = await pendingNoUrl({ github, repo, issue });
       if (p && endpointsFrom(p.body, issue.title).length) retried.push(`#${issue.number}: ${await module.exports({ github, context: { repo, payload: { issue: { ...issue, body: p.body } } }, fetchImpl })}`);
     } catch (e) { retried.push(`#${issue.number}: retry error ${e?.message || e}`); }

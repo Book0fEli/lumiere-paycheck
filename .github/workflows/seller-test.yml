@@ -11,8 +11,10 @@ on:
 permissions:
   issues: write
   contents: read
+# One queue per issue (Dec 5): with one shared queue, issues opened seconds apart cancelled each other's waiting runs
+# (GitHub keeps only the newest pending run in a group), so #64 never got its reply. The sweep has its own queue.
 concurrency:
-  group: seller-test
+  group: seller-test-${{ github.event.issue.number || 'sweep' }}
   cancel-in-progress: false
 jobs:
   bot:

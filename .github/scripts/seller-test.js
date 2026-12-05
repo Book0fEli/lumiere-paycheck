@@ -8,7 +8,7 @@ const DOCS = "https://lumierepaycheck.org/docs/sellers#6-seller-funded-tests";
 
 const isSellerTest = (issue) => /^seller test/i.test(issue.title || "") || (issue.labels || []).some(l => (l.name || l) === "seller-test");
 // The endpoint URL from the issue: the form's field, other ways of writing it, or the title (issue-url.js).
-const { urlsFrom, pendingNoUrl, noUrlMessage } = require("./issue-url.js");
+const { urlsFrom, pendingNoUrl, neverAnswered, noUrlMessage } = require("./issue-url.js");
 const endpointFrom = (body, title) => urlsFrom(body, title, 1)[0] || null;
 const getJson = async (fetchImpl, path) => { const r = await fetchImpl(`${API}${path}`, { headers: { accept: "application/json" } }); return { status: r.status, body: await r.json().catch(() => ({})) }; };
 const hasLabel = (issue, name) => (issue.labels || []).some(l => (l.name || l) === name);
@@ -121,8 +121,15 @@ exports.onUpdate = async ({ github, context, fetchImpl = fetch }) => {
 
 exports.sweep = async ({ github, context, fetchImpl = fetch }) => {
   const repo = context.repo;
-  const issues = await github.paginate(github.rest.issues.listForRepo, { ...repo, state: "open", labels: "seller-test", per_page: 100 });
   let updated = 0;
+  // Seller tests the bot never answered (their "opened" run was cancelled or failed): answer them now.
+  const missed = (await github.paginate(github.rest.issues.listForRepo, { ...repo, state: "open", per_page: 100 }))
+    .filter(i => !i.pull_request && /^seller test/i.test(i.title || "") && !hasLabel(i, "seller-test"));
+  for (const issue of missed.slice(0, 20)) {
+    try { if (await neverAnswered({ github, repo, issue })) { await exports.onOpened({ github, context: { repo, payload: { issue } }, fetchImpl }); updated++; } }
+    catch { /* next sweep */ }
+  }
+  const issues = await github.paginate(github.rest.issues.listForRepo, { ...repo, state: "open", labels: "seller-test", per_page: 100 });
   for (const issue of issues) {
     if (issue.pull_request) continue;
     const n = issue.number;

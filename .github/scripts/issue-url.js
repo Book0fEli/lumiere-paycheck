@@ -47,7 +47,15 @@ async function pendingNoUrl({ github, repo, issue }) {
   return { body: [issue.body || "", ...later.map(t => /Endpoint URL/i.test(t) ? t : `### Endpoint URL\n\n${t}`)].join("\n\n"), since: last.created_at };
 }
 
+// An issue the bot never answered at all: its "opened" run didn't happen or was cancelled (several issues opened within
+// seconds of each other used to cancel the waiting runs: #64, Dec 4). Old enough that a run in progress can't race it.
+async function neverAnswered({ github, repo, issue, now = Date.now() }) {
+  if (now - Date.parse(issue.created_at) < 3 * 60_000) return false;
+  const comments = await github.paginate(github.rest.issues.listComments, { ...repo, issue_number: issue.number, per_page: 100 });
+  return !comments.some(c => c.user && (c.user.type === "Bot" || /\[bot\]$/.test(c.user.login || "")));
+}
+
 // The "couldn't find" reply: says how to fix it, and that an edit or a comment is picked up within minutes.
 const noUrlMessage = (kind) => `Thanks${kind === "seller test" ? "" : " for the report"}! I couldn't find an endpoint URL in this issue. Reply with the full URL (with the path), or edit the issue to put it under **Endpoint URL**, and I'll pick it up within a few minutes.`;
 
-module.exports = { urlsFrom, pendingNoUrl, NO_URL, noUrlMessage };
+module.exports = { urlsFrom, pendingNoUrl, neverAnswered, NO_URL, noUrlMessage };

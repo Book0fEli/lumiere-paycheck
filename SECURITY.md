@@ -6,7 +6,7 @@ Operated by Lumière LLC (Connecticut, USA). Contact: hello@lumierepaycheck.org.
 
 ## What we store
 
-- **Public monitoring data:** the price quotes, payout wallets, uptime, and response times of public x402 endpoints, plus public on-chain USDC settlements (Base and Solana) into those endpoints' payout wallets.
+- **Public monitoring data:** the price quotes, payout wallets, uptime, and response times of public x402 endpoints, plus public on-chain settlements (USDC on Base, Solana and Keeta, and MPP payments on Tempo) into those endpoints' payout wallets.
 - **Subscriber workspaces:** plan, expiry, agent names and limits, and **hashed** keys. Keys are never stored in plain text.
 - **Payment decisions:** each authorization's inputs (endpoint, amount, payout wallet) and its outcome, kept for your plan's audit period so decisions can be replayed.
 - **Card billing:** handled entirely by Stripe. We store only Stripe's customer and subscription IDs. Card numbers never reach our servers.

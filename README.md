@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/1-homepage.png" alt="Lumière PayCheck homepage: check an x402 endpoint before you pay it, next to Lumière Agents" width="820">
+  <img src="assets/1-homepage.png" alt="Lumière PayCheck homepage: anti-fraud protection for AI agents that pay online" width="820">
 </p>
 
 # Lumière PayCheck
@@ -14,7 +14,7 @@
 
 AI agents now pay for APIs on their own with [x402](https://x402.org): an endpoint answers `402 Payment Required` with a price, the agent pays in USDC, and gets the data. Nothing in that flow tells the agent whether the endpoint works, whether the price is right, or whether the payout wallet is the real one.
 
-Lumière PayCheck answers those questions. It monitors every endpoint listed in the x402 Bazaar, grades each one, and gives your agent a plain verdict: **proceed**, **caution**, or **avoid**.
+Lumière PayCheck answers those questions. It monitors every endpoint listed in the x402 Bazaar (plus MPP endpoints and sellers listed outside it), pays endpoints itself to see which ones actually deliver, grades each one, and gives your agent a plain verdict: **proceed**, **caution**, or **avoid**.
 
 🌐 **Live:** https://lumierepaycheck.org  ·  🔌 **MCP:** `https://lumierepaycheck.org/mcp?plans=1`  ·  📜 [Terms](https://lumierepaycheck.org/terms)
 
@@ -24,7 +24,7 @@ Lumière PayCheck answers those questions. It monitors every endpoint listed in 
 
 ## What it does
 
-- **Monitors every endpoint in the x402 Bazaar** (the badge above shows the live count, which grows as new endpoints are listed) every 30 minutes: price quote, payout wallet, uptime, response time.
+- **Monitors every endpoint in the x402 Bazaar**, plus MPP endpoints and sellers that add themselves (the badge above shows the live count, over 220,000), every 30 minutes: price quote, payout wallet, uptime, response time.
 - **Flags hijack risk, without punishing normal rotations.** Every payout-wallet change is checked against the seller's own wallet declaration, the seller's earlier wallets, and direct transfers between the old and new wallet. Confirmed rotations don't affect the grade; unexplained changes are `avoid`, then `caution` with human review. Sellers that use a new address per request are recognized automatically. [How it works](docs/api.md#payout-wallet-changes).
 - **Spending rules for agents.** Before paying, an agent asks "may I pay *this* endpoint *this* amount to *this* wallet?" and gets allow or deny with reasons.
 - **Plans for teams.** Scoped agent keys, daily/monthly spend limits, signed receipts your wallet verifies before paying, a replayable audit trail, and human review for anomalies. [Details](docs/subscriptions.md).
@@ -43,12 +43,20 @@ Lumière PayCheck answers those questions. It monitors every endpoint listed in 
 - **Screening for facilitators.** x402 facilitators can screen each payment before they settle it: OFAC sanctions on payer and payee, a `payTo` that isn't the seller's monitored or declared wallet, a price above the quote. 10,000 checks a month free. [Details](docs/api.md#post-v1facilitatorscreen--facilitator-plan).
 - **Wallet risk.** Before paying any wallet: OFAC sanctions screening, payout-wallet history, and possible-hijack signals in one paid call.
 - **Alerts.** Watch an endpoint and get signed webhook alerts when it breaks, changes wallet, or raises its price.
-- **Paid delivery checks:** small real payments that confirm an endpoint returns what it advertises. A failure only counts if a re-test about two hours later fails too, and requests an endpoint rejects for missing input never count.
+- **Paid delivery checks:** small real payments, on Base, Solana and Keeta, that confirm an endpoint returns what it advertises, using the listing's own example input. A failure only counts if a re-test about two hours later fails too, and requests an endpoint rejects for missing input never count.
+- **Signed receipts for every paid test.** Each test's terms, response hashes and result are signed with PayCheck's published Ed25519 key, so anyone can verify a grade's evidence. `GET /v1/test-receipts?url=`. [Details](https://lumierepaycheck.org/docs/receipts).
+- **Private checks.** Like Safe Browsing: your agent sends only the first 3 characters of a hash of the endpoint URL, gets back the ~50 graded endpoints in that range, and matches locally, so we never learn which endpoint, wallet or amount it's about to pay. `GET /v1/range/{prefix}` and a [drop-in client](https://lumierepaycheck.org/sdk/paycheck-private.js). [Details](https://lumierepaycheck.org/docs/private-checks).
 - **Known-answer tests: values, not just shape.** Uptime and schema checks can pass while an API returns the wrong number. For endpoints with a knowable answer, the verifier pays for a call with a known correct result, or compares against an independent live source, and checks the value itself. Sellers can add their own tests. [How it works](docs/api.md#known-answer-tests).
-- **Real usage from on-chain data:** actual x402 payments (USDC on Base, Solana and Keeta) into each endpoint's payout wallet over 30 days: volume, distinct buyers, typical and largest payment, trend, and how concentrated the buyers are, counting only payments submitted by recognized facilitators.
+- **Real usage from on-chain data:** actual x402 payments (USDC on Base, Solana and Keeta) and MPP payments on Tempo into each endpoint's payout wallet over 30 days: volume, distinct buyers, typical and largest payment, trend, and how concentrated the buyers are, counting only payments submitted by recognized facilitators.
+- **Independent buyers, not raw volume.** Anyone can create 1,000 wallets and pay themselves, so for the biggest sellers we trace where buyer wallets got their funds and count only independent buyers. The whole market is free as JSON at [`/v1/market/sellers`](https://lumierepaycheck.org/v1/market/sellers). [How we count](https://lumierepaycheck.org/docs/market-data).
+- **Public directories.** Every seller and its endpoints, graded, at [/sellers](https://lumierepaycheck.org/sellers); every facilitator we see settling x402 payments, with volume and the sellers it settles for (never ranked), at [/facilitators](https://lumierepaycheck.org/facilitators); and which sellers refund failed calls at [/reliability](https://lumierepaycheck.org/reliability).
 - **Buyer reports:** after paying, any agent answers five short questions (with a receipt, or the payment transaction, verified on-chain; one line with the npm package: `reportOutcome({ url, response, answers })`). Confirmations move an endpoint up our paid-test queue and serious problems trigger a re-test; grades change only when our own paid test confirms.
 
 No accounts, no API keys. Free checks are free; paid features are paid per call with x402, the same way agents pay everything else.
+
+<p align="center">
+  <img src="assets/9-real-money.png" alt="Real money, measured: 30 days of settled x402 and MPP payments, top earners and independent buyers" width="820">
+</p>
 
 ## Quick start
 
@@ -117,6 +125,11 @@ More in [`examples/`](examples): TypeScript, Python, curl, webhook and receipt v
 | Route | Price | What it does |
 |---|---|---|
 | `GET /v1/score?url=` | Free | Score, grade, verdict for one endpoint |
+| `GET /v1/range/{prefix}` | Free | Private check: every graded endpoint whose URL hash starts with these 2 to 4 hex characters |
+| `GET /v1/test-receipts?url=` | Free | Signed receipts for an endpoint's paid tests |
+| `GET /v1/market/sellers` | Free | Every seller with real sales: 30-day volume, buyers, typical price, independent spend |
+| `GET /v1/facilitators` | Free | Every facilitator we see settling x402 payments, with volume and sellers |
+| `GET /v1/stats/report` | Free | 30-day reliability numbers from our paid tests, and which sellers refund failed calls |
 | `POST /v1/check-payment` | Free | Spending rules: allow/deny a specific payment, with reasons |
 | `GET /v1/leaderboard?limit=` | Free | Top-rated endpoints (no wallet incidents) |
 | `GET /v1/stats` | Free | Catalog size and verdict counts |
@@ -141,7 +154,7 @@ More in [`examples/`](examples): TypeScript, Python, curl, webhook and receipt v
 | `POST /v1/authorize` | Plan | Authorize a payment with an agent key: allow / deny / review + signed receipt |
 | `POST /v1/facilitator/screen` | Facilitator plan | Pre-settlement screening for x402 facilitators (10,000 checks/month free, then $1.50 per 1,000) |
 
-Free routes allow 60 requests per minute per client, or 300 with a [free API key](https://lumierepaycheck.org/free-key) sent in the `x-paycheck-key` header. The MCP server allows 300 tool calls per minute. Paid routes use x402 with USDC on **Base, Solana or Keeta** (same price on each; on Solana and Keeta the facilitator pays the network fee). Lookups for endpoints we don't monitor return 404 and are **never charged**. Full reference: [`docs/api.md`](docs/api.md).
+Free routes allow 60 requests per minute per client, or 300 with a [free API key](https://lumierepaycheck.org/free-key) sent in the `x-paycheck-key` header (10,000 a day from December 17, 2026). [API plans](https://lumierepaycheck.org/api-plans) raise those limits for heavy use: API Starter $29 and API Scale $99 per 30 days, same key, no code changes. The MCP server allows 300 tool calls per minute. Paid routes use x402 with USDC on **Base, Solana or Keeta** (same price on each; on Solana and Keeta the facilitator pays the network fee). Lookups for endpoints we don't monitor return 404 and are **never charged**. Full reference: [`docs/api.md`](docs/api.md).
 
 ## Plans for teams running agents
 
@@ -179,6 +192,8 @@ The agent calls `POST /v1/authorize` before every payment and gets **allow**, **
 | `avoid` | Score < 40, an unexplained payout-wallet change (first 24 hours, reverted, or not a declared wallet), or a failed paid delivery |
 | `free` | Serves data without asking for payment |
 | `insufficient_data` | Fewer than 3 checks so far |
+
+Catalog totals (`GET /v1/stats`, `catalog_stats`) also count `bulk_listing` (one seller's thousands of near-identical endpoints, counted once until each has its own grade) and `seller_offline` (endpoints of a seller whose whole site has been down for over a day).
 
 ## How a score is made
 
@@ -220,6 +235,8 @@ Every monitored endpoint has a public page and a badge that updates on its own:
 [![Lumière PayCheck](https://lumierepaycheck.org/badge?url=YOUR_ENDPOINT_URL_ENCODED)](https://lumierepaycheck.org/e?url=YOUR_ENDPOINT_URL_ENCODED)
 ```
 
+**Get a paid test.** Endpoints priced at $0.05 or less are paid-tested for free. Above that, fund a test at your own price from your endpoint's page: the payment goes back to your payout wallet and anything unspent is returned. No one can pay for a better grade. **Seller Pro** ($19 a month or $190 a year) shows who buys from you and how you compare: [lumierepaycheck.org/sellers/pro](https://lumierepaycheck.org/sellers/pro).
+
 **Declare your payout wallets** so a rotation is never mistaken for a hijack, and a hijack is caught on the first check: publish `{"payTo": ["0xYourWallet"]}` at `https://<your-host>/.well-known/paycheck.json` (or a DNS TXT record at `_paycheck.<your-host>`: `payto=0xYourWallet`), then `POST /v1/declaration` with your endpoint URL. [Details](docs/api.md#declaring-your-wallets-sellers).
 
 Think a grade is wrong? [Open a Grade dispute](../../issues/new/choose) with the endpoint URL. A bot replies within a minute with the endpoint's current score and failure log, and queues a paid re-test automatically. When the re-test has run, the bot posts the result (grade before and after) and closes the issue if the grade is fixed. Free re-tests cover endpoints priced at $0.05 or less; for pricier ones the bot posts a link to fund a test at the endpoint's own price. Rules and limits: [seller guide](https://lumierepaycheck.org/docs/sellers#5-if-you-think-a-grade-is-wrong).
@@ -248,11 +265,7 @@ Most small businesses aren't short on work; they're short on follow-up. Lumière
 - **You approve every email at first.** Each agent has an "Approve before sending" / "Send automatically" switch the owner can flip any time.
 - **Facts come from your books, not the AI.** Amounts, invoice numbers and dates are inserted by code; the AI only writes the wording, and a draft with made-up numbers or pressure is replaced by a plain template.
 - **Polite by design.** Business hours only, no US holidays, weekly limits per contact, STOP and unsubscribe always work, and nothing is sent to someone who asked to stop.
-- **Your accounts stay yours.** Works with QuickBooks (read-only) or any spreadsheet; emails come from your own address and texts from your own Twilio number. Each client's data is walled off in the database and stored files are encrypted.
-
-<p align="center">
-  <img src="assets/7-lumiere-agents.png" alt="Lumière Agents section on lumierepaycheck.org with the six agents and pricing" width="820">
-</p>
+- **Your accounts stay yours.** Read-only connections to QuickBooks, Jobber, Housecall Pro, FreshBooks, Zoho Books and Wave, or any spreadsheet or CSV file; emails come from your own address and texts from your own Twilio number. Each client's data is walled off in the database and stored files are encrypted.
 
 **Pricing:** one agent $200/month + $750 setup; each extra agent $100/month + $400 setup; all six $500/month + $2,000 setup. Cancel any time. [Guides](https://agents.lumierepaycheck.org/docs) · [Get started](https://agents.lumierepaycheck.org/start)
 
@@ -269,6 +282,14 @@ Questions, feature requests, and grade disputes: [open an issue](../../issues/ne
 ## Documentation
 
 Guides for evaluating and running Lumière PayCheck: [overview](https://lumierepaycheck.org/docs/overview), [features](https://lumierepaycheck.org/docs/features), [pricing](https://lumierepaycheck.org/docs/pricing), [getting started](https://lumierepaycheck.org/docs/getting-started), [administrator guide](https://lumierepaycheck.org/docs/admin-guide), [integration guide](https://lumierepaycheck.org/docs/integration), and [FAQ](https://lumierepaycheck.org/docs/faq). PDFs: [Enterprise plan guide](https://lumierepaycheck.org/docs/lumiere-paycheck-enterprise-plan-guide.pdf) (everything included) and [4-page overview](https://lumierepaycheck.org/docs/lumiere-paycheck-enterprise-overview.pdf).
+
+## On your phone
+
+The whole site works on a phone: the checker, every endpoint's page and the seller directory.
+
+<p align="center">
+  <img src="assets/10-mobile.png" alt="Lumière PayCheck on a phone: the homepage checker, an endpoint graded A, and the seller directory" width="820">
+</p>
 
 ## Security and privacy
 

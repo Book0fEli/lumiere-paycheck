@@ -58,6 +58,12 @@ No accounts, no API keys. Free checks are free; paid features are paid per call 
   <img src="assets/9-real-money.png" alt="Real money, measured: 30 days of settled x402 and MPP payments, top earners and independent buyers" width="820">
 </p>
 
+**What agents buy, by category.** The same sellers grouped by what they sell (crypto and market data, credits and access, web data and search, AI models, shopping, developer tools), ranked by money from independent buyers, with each category's typical price, buyers per seller, and whether it's crowded or open. Free at [/market/categories](https://lumierepaycheck.org/market/categories), as JSON at [`/v1/market/categories`](https://lumierepaycheck.org/v1/market/categories), and from the MCP tools `market_categories` and `market_sellers`.
+
+<p align="center">
+  <img src="assets/11-categories.png" alt="What AI agents buy on x402, by category: sellers, 30-day volume, independent spend by category, and a card per category" width="820">
+</p>
+
 ## Quick start
 
 ### 1. From Claude, Cursor, or any MCP client
@@ -74,7 +80,7 @@ https://lumierepaycheck.org/mcp?plans=1
   { "mcpServers": { "lumiere-paycheck": { "url": "https://lumierepaycheck.org/mcp?plans=1" } } }
   ```
 
-Tools: `check_payment`, `check_endpoint`, `report_outcome`, `top_endpoints`, `catalog_stats`, `list_sellers`, `seller_endpoints`, `paid_test_receipts`, `reliability_report`, `get_full_report`.
+Tools: `check_payment`, `check_endpoint`, `report_outcome`, `top_endpoints`, `catalog_stats`, `list_sellers`, `seller_endpoints`, `paid_test_receipts`, `reliability_report`, `market_categories`, `market_sellers`, `get_full_report`.
 
 - **Claude Code:** `/plugin marketplace add Book0fEli/lumiere-paycheck`, then `/plugin install lumiere-paycheck` (adds the MCP server and a `check-x402-before-paying` skill).
 - **Gemini CLI:** `gemini extensions install https://github.com/Book0fEli/lumiere-paycheck`.
@@ -128,6 +134,7 @@ More in [`examples/`](examples): TypeScript, Python, curl, webhook and receipt v
 | `GET /v1/range/{prefix}` | Free | Private check: every graded endpoint whose URL hash starts with these 2 to 4 hex characters |
 | `GET /v1/test-receipts?url=` | Free | Signed receipts for an endpoint's paid tests |
 | `GET /v1/market/sellers` | Free | Every seller with real sales: 30-day volume, buyers, typical price, independent spend |
+| `GET /v1/market/categories` | Free | The same sellers by what they sell: volume, share, buyers per seller, typical price, crowded or open |
 | `GET /v1/facilitators` | Free | Every facilitator we see settling x402 payments, with volume and sellers |
 | `GET /v1/stats/report` | Free | 30-day reliability numbers from our paid tests, and which sellers refund failed calls |
 | `POST /v1/check-payment` | Free | Spending rules: allow/deny a specific payment, with reasons |

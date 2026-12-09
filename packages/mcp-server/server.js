@@ -9,7 +9,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod";
 
 const API = (process.env.LUMIERE_PAYCHECK_URL || "https://lumierepaycheck.org").replace(/\/+$/, "");
-const VERSION = "1.3.0";
+const VERSION = "1.4.0";
 const D = {
   "check_endpoint": "Get the trust verdict for one x402 endpoint: score (0-100), grade (A-F), and verdict (proceed, caution, avoid, free, or insufficient_data), plus uptime, delivery-test status, payout-wallet incidents, and how many independent buyers stand behind the seller's buyer wallets (we count customers, not wallets). Use it when you're deciding whether an endpoint is trustworthy at all, before you have a price quote. When you already have the 402 quote (amount and payTo) and are about to pay, use check_payment instead: it runs this same check and also verifies the price and wallet. To discover good endpoints rather than check a known one, use top_endpoints. Read-only and free; reflects monitoring every 30 minutes and real test payments, so a brand-new endpoint may return insufficient_data. Endpoints not in the catalog return monitored: false and are checked automatically: if one answers a valid x402 payment quote it joins the catalog within about 10 minutes (see intake). A retest field appears while a failed paid test awaits its re-test (the grade changes only if that fails too). API docs: https://github.com/Book0fEli/lumiere-paycheck/blob/main/docs/api.md",
   "check_payment": "Decide whether a specific x402 payment should go through: returns allow true/false with reasons. Checks the endpoint's trust verdict, that the amount is within your cap and not above the monitored price, and that the payTo wallet matches the one we've observed (catches swapped or hijacked wallets). Optionally (minOrganicShare) it also requires that enough of the seller's volume comes from independent buyers. Intended for right before a payment, with the amount, payTo, and network from the endpoint's 402 quote; allow is true only when every rule passes. Use check_endpoint instead if you only want an endpoint's grade without a quote in hand. Read-only and free; it doesn't make or block the payment itself. When allow is false, the reasons list explains why. pauseDuringRetest: true also holds payments while a failed paid test awaits its re-test. API docs: https://github.com/Book0fEli/lumiere-paycheck/blob/main/docs/api.md",
@@ -20,6 +20,8 @@ const D = {
   "seller_endpoints": "List one seller's monitored x402 endpoints with each one's grade, score, verdict, 7-day uptime, median response time, whether a real test payment was delivered, and how many checks it's based on, plus the seller's counts per verdict and its refund record (how many of our failed paid calls it refunded in the last 30 days). Use it after list_sellers to pick the best endpoint from a provider, or to see which of a seller's endpoints to avoid. For the full reasons behind one endpoint's grade use check_endpoint. Read-only and free; 50 endpoints per page at most.",
   "paid_test_receipts": "Get the signed receipts for our real test payments to one x402 endpoint: the exact payment terms we paid and the response we got (as SHA-256 hashes), amount quoted and paid, payout wallet, HTTP status, result and time, signed with our published Ed25519 key. Use it when a user or agent wants evidence behind a grade instead of the grade alone; check_endpoint gives the grade itself. The tester wallet and transaction appear only after that test wallet is retired (until then a hash commits to them). Read-only and free; receipts exist for tests since Nov 7, 2026.",
   "reliability_report": "Get the live x402 reliability numbers from our own paid tests over the last 30 days: how many endpoints delivered once paid, how often payments didn't go through, how many bad calls still charged the buyer and how many were refunded, why paid calls fail, what calls cost, and the sellers that refund failed calls. Includes the same numbers from about 30 days earlier when available. Use it to answer questions about x402 reliability as a whole or which sellers refund; for one endpoint use check_endpoint, for one seller seller_endpoints. Read-only and free; recomputed every 6 hours. The same data is at lumierepaycheck.org/reliability.",
+  "market_categories": "See where real x402 and MPP money goes: every seller with settled sales in the last 30 days, grouped by what it sells (credits and access, shopping, AI models, crypto and market data, web data and search, developer tools, other), with each category's volume, share, payments, buyers per seller, typical price, how much came from independent buyers, whether it's crowded or open, and its biggest sellers. Use it to answer what agents pay for, size a category, or decide what to build or sell; list one category's sellers with market_sellers. Totals are a floor (sellers outside our catalog aren't counted). Read-only and free; updated every 30 minutes. The same data is at lumierepaycheck.org/market/categories.",
+  "market_sellers": "List the x402 and MPP sellers that real buyers paid in the last 30 days, biggest first: each payout wallet's domain, category, settled volume, payments, distinct buyers, typical payment, 7-day trend, how much came from independent buyers (reviewed for the biggest sellers), best grade, and what its endpoints say they sell. Filter by category (ids from market_categories), by domain, or by minimum volume. Use it to find who actually sells in a category or how much a seller really earns; for a seller's grades use seller_endpoints, and before paying check_payment. Our own wallets are never counted, and nothing here is per buyer. Read-only and free; updated every 30 minutes. The same data is at lumierepaycheck.org/v1/market/sellers.",
   "get_full_report": "Get instructions for buying the detailed paid report on one x402 endpoint (score breakdown, current price quote, wallet and price history, test-payment results). Returns the report URL, price, and network; it doesn't buy the report itself. The report is an x402 endpoint that your agent pays with any x402 client. Use it only when the free check_endpoint result isn't enough and the user wants the full history. The response also lists the other paid x402 checks (wallet risk, batch grades, watch alerts), paid the same way. Endpoints we don't monitor return 404 on the report URL and are never charged. API docs: https://github.com/Book0fEli/lumiere-paycheck/blob/main/docs/api.md"
 };
 
@@ -46,7 +48,7 @@ const page = (url) => `${API}/e?url=${encodeURIComponent(url)}`;
 const ro = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };
 
 const server = new McpServer({ name: "lumiere-paycheck", title: "Lumière PayCheck", version: VERSION, websiteUrl: "https://lumierepaycheck.org" }, {
-  instructions: "Lumière PayCheck checks x402 endpoints before an agent pays them. Call check_endpoint for a trust verdict, or check_payment with the amount and payTo from the 402 quote before paying; check_payment returns allow true only when every rule passes. After paying, report_outcome records whether you got what you paid for (with a receipt, or the payment tx). To browse providers use list_sellers and seller_endpoints; for the evidence behind a grade, paid_test_receipts; for x402 reliability as a whole and which sellers refund failed calls, reliability_report. Free to use.",
+  instructions: "Lumière PayCheck checks x402 endpoints before an agent pays them. Call check_endpoint for a trust verdict, or check_payment with the amount and payTo from the 402 quote before paying; check_payment returns allow true only when every rule passes. After paying, report_outcome records whether you got what you paid for (with a receipt, or the payment tx). To browse providers use list_sellers and seller_endpoints; for the evidence behind a grade, paid_test_receipts; for x402 reliability as a whole and which sellers refund failed calls, reliability_report; for what agents actually pay for and which sellers real buyers pay, market_categories and market_sellers. Free to use.",
 });
 
 server.registerTool("check_endpoint", {
@@ -231,6 +233,56 @@ server.registerTool("reliability_report", {
     page: `${API}/reliability`, data: `${API}/v1/stats/report` });
 });
 
+// v1.4.0: what agents actually buy (free, from /v1/market/categories and /v1/market/sellers, updated every 30 minutes).
+const CAT_IDS = ["credits", "shopping", "ai", "crypto", "web", "tools", "other"];
+const warming = { ready: false, error: "The sellers list is being built; try again in a few minutes." };
+
+server.registerTool("market_categories", {
+  title: "What AI agents buy on x402, by category",
+  description: D.market_categories,
+  inputSchema: {},
+  annotations: { ...ro, title: "What AI agents buy on x402, by category" },
+}, async () => {
+  const r = await call("GET", "/v1/market/categories");
+  if (r.status === 503) return out(warming);
+  if (r.status !== 200) return out(r.data, true);
+  const d = r.data;
+  return out({ ready: true, generatedAt: d.generatedAt, windowDays: d.windowDays, total: d.total,
+    categories: (d.categories ?? []).map(k => ({ id: k.id, name: k.name, blurb: k.blurb, sellers: k.sellers, endpoints: k.endpoints, volumeUsd30d: k.volumeUsd30d,
+      shareOfVolume: k.shareOfVolume, payments30d: k.payments30d, buyersPerSeller: k.buyersPerSeller, medianTypicalPriceUsd: k.medianTypicalPriceUsd,
+      independentShare: k.independent?.share ?? null, room: k.room,
+      top: (k.top ?? []).slice(0, 3).map(t => ({ host: t.host, volumeUsd30d: t.volumeUsd30d, independentUsd30d: t.independentUsd30d, buyers30d: t.buyers30d, bestGrade: t.bestGrade })) })),
+    method: d.method, page: `${API}/market/categories`, data: `${API}/v1/market/categories` });
+});
+
+server.registerTool("market_sellers", {
+  title: "x402 sellers with real sales",
+  description: D.market_sellers,
+  inputSchema: {
+    category: z.enum(CAT_IDS).optional().describe("Only sellers in this category: credits, shopping, ai, crypto, web, tools or other"),
+    query: z.string().max(200).optional().describe("Part of a seller's domain, e.g. 'bitrefill'"),
+    minUsd: z.number().min(1).max(1000000).optional().describe("Only sellers with at least this much settled in 30 days (default 1)"),
+    sort: z.enum(["volume", "buyers", "independent", "payments"]).optional().describe("Order: most volume (default), most buyers, most independent spend, most payments"),
+    limit: z.number().int().min(1).max(50).optional().describe("Sellers per page, 1-50 (default 20)"),
+    offset: z.number().int().min(0).optional().describe("Skip this many sellers, for paging (default 0)"),
+  },
+  annotations: { ...ro, title: "x402 sellers with real sales" },
+}, async (a) => {
+  const r = await call("GET", "/v1/market/sellers");
+  if (r.status === 503) return out(warming);
+  if (r.status !== 200) return out(r.data, true);
+  const rows = r.data.rows ?? [], q = (a.query ?? "").trim().toLowerCase(), min = a.minUsd ?? 1;
+  const key = { volume: s => s.volumeUsd30d, buyers: s => s.buyers30d, payments: s => s.settlements30d, independent: s => s.independent?.usd ?? -1 }[a.sort ?? "volume"];
+  const list = rows.filter(s => s.volumeUsd30d >= min && (!a.category || s.category === a.category) && (!q || [s.host ?? "", ...(s.hosts ?? [])].some(h => h.toLowerCase().includes(q))))
+    .sort((x, y) => key(y) - key(x) || y.volumeUsd30d - x.volumeUsd30d);
+  const limit = a.limit ?? 20, offset = a.offset ?? 0;
+  return out({ ready: true, generatedAt: r.data.generatedAt, windowDays: r.data.windowDays, totalSellers: rows.length, matching: list.length, offset, limit,
+    sellers: list.slice(offset, offset + limit).map(s => ({ host: s.host, hosts: s.hosts ?? [], payTo: s.payTo, category: s.category ?? null, endpoints: s.endpoints,
+      volumeUsd30d: s.volumeUsd30d, payments30d: s.settlements30d, buyers30d: s.buyers30d, typicalPaymentUsd: s.medianUsd30d, trend7d: s.trend7d, independent: s.independent,
+      bestGrade: s.bestGrade, bestVerdict: s.bestVerdict, sells: (s.sample ?? []).map(e => e.label || e.description || e.url).filter(Boolean).slice(0, 3).map(t => String(t).slice(0, 160)) })),
+    method: r.data.method, page: `${API}/market/categories`, data: `${API}/v1/market/sellers` });
+});
+
 server.registerTool("get_full_report", {
   title: "How to get a full trust report",
   description: D.get_full_report,
@@ -295,6 +347,8 @@ Checks x402 endpoints before an AI agent pays them.
 - **seller_endpoints**: one seller's endpoints with grade, uptime and whether a paid test delivered.
 - **paid_test_receipts**: signed receipts for our test payments to one endpoint (terms and response hashes, amount, result, time), checkable with our public key.
 - **reliability_report**: live x402 reliability from our paid tests (delivered rate, bad calls still charged, refunds) and the sellers that refund failed calls.
+- **market_categories**: what agents actually pay for, by category, from settled payments: volume, share, buyers per seller, typical price, crowded or open.
+- **market_sellers**: the sellers real buyers paid in the last 30 days, biggest first; filter by category, domain or volume.
 - **get_full_report**: how to buy the detailed report (paid via x402).
 - **report_outcome**: after paying, report how it went (receipt, or url + payment tx; short answers). Confirmations move the endpoint up our paid-test queue; only our own test changes grades.
 

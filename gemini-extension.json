@@ -1,6 +1,6 @@
 {
   "name": "lumiere-paycheck",
-  "version": "1.10.0",
+  "version": "1.11.0",
   "description": "Check x402 endpoints before your AI agent pays: grades from real paid tests, allow-or-deny payment checks, receipts.",
   "mcpServers": {
     "lumiere-paycheck": {

@@ -23,6 +23,7 @@ MPP endpoints (a 402 with `WWW-Authenticate: Payment`, the Machine Payments Prot
 - `list_sellers` and `seller_endpoints` browse sellers and their graded endpoints.
 - `paid_test_receipts` shows the signed receipts behind a grade.
 - `reliability_report` covers x402 reliability as a whole, and which sellers refund failed calls.
+- `market_categories` and `market_sellers` show what agents actually pay for, and which sellers real buyers pay, from settled payments.
 
 ## After paying
 

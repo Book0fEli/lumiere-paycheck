@@ -491,6 +491,8 @@ Same tools at `https://lumierepaycheck.org/mcp?plans=1`, whose instructions also
 | `seller_endpoints` | One seller's endpoints with grade, uptime and whether a paid test delivered (same as `/v1/sellers/<domain>`) |
 | `paid_test_receipts` | Signed receipts for our paid tests of one endpoint (same as `/v1/test-receipts`) |
 | `reliability_report` | Live x402 reliability from our paid tests and the sellers that refund failed calls (same as `/v1/stats/report`) |
+| `market_categories` | What agents buy, by category: volume, share, buyers per seller, typical price, crowded or open (same as `/v1/market/categories`) |
+| `market_sellers` | Sellers real buyers paid in 30 days, biggest first; filter by category, domain or volume (same as `/v1/market/sellers`) |
 | `get_full_report` | How to buy the full report |
 | `report_outcome` | After paying, report how it went (receipt, or url + payment tx; short answers) |
 

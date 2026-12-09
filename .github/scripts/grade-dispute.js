@@ -111,6 +111,10 @@ const OUTCOME = {
   bad_response: "❌ didn't deliver",
   mismatch: "⚠️ our request didn't match what the endpoint expects (not counted)",
 };
+// Dec 9 (#68, #69): a re-test whose own payment didn't go through never reached the endpoint. That's on our side (for
+// example our tester wallet ran low), so it's reported as "couldn't run", never as the endpoint's result.
+const OUR_SIDE = new Set(["payment_failed"]);
+const OUR_PAYMENT_LINE = "Our test payment didn't go through, so nothing was tested. That's on our side, not yours, and it never counts against the grade.";
 
 // Grades from the bot's first reply: rows like "| [host/path](...) | **B** | 85 |" (or the older one-endpoint table).
 function gradesBefore(text, urls) {
@@ -157,7 +161,8 @@ async function followUp({ github, repo, issue, fetchImpl, now }) {
     }
     if (!j.done) { waiting = true; if (j.blocked) blocked.push({ url, b: j.blocked }); continue; }
     const ran = j.lastPaidTest && Date.parse(j.lastPaidTest.at) >= Date.parse(j.request.requestedAt);
-    rows.push({ url, j, outcome: ran ? j.lastPaidTest.outcome : null, before: before[url] });
+    const ours = ran && OUR_SIDE.has(j.lastPaidTest.outcome);
+    rows.push({ url, j, outcome: ran && !ours ? j.lastPaidTest.outcome : null, ours, before: before[url] });
   }
   if (now - opened > 14 * 86400_000) return "too old";
   if (waiting) {
@@ -197,8 +202,10 @@ async function followUp({ github, repo, issue, fetchImpl, now }) {
     ...rows.map(({ url, j, outcome, before }) => `| [${short(url)}](${j.page}) | ${before ? before.grade : "—"} | **${j.grade}** | ${j.score ?? "—"} | ${j.verdict ?? "—"} | ${outcome ? (OUTCOME[outcome] || outcome) : "couldn't run (not counted)"} |`),
     "",
   ];
-  if (rows.some(x => !x.outcome)) lines.push("A re-test that couldn't run (endpoint unreachable, price changed, or our daily test budget) never counts against the grade.", "");
+  if (rows.some(x => x.ours)) lines.push(OUR_PAYMENT_LINE, "");
+  if (rows.some(x => !x.outcome && !x.ours)) lines.push("A re-test that couldn't run (endpoint unreachable, price changed, or our daily test budget) never counts against the grade.", "");
   lines.push(fixed ? "Closing this out. If anything looks off again, open a new dispute anytime."
+                   : rows.every(x => !x.outcome) ? "Nothing was tested, so there's nothing for you to fix. The maintainer will queue another re-test."
                    : "If you fix something on your side, reply here and the maintainer will queue another re-test.",
              "", "_This reply was generated automatically._");
   await github.rest.issues.createComment({ ...repo, issue_number: n, body: lines.join("\n") });
@@ -206,6 +213,43 @@ async function followUp({ github, repo, issue, fetchImpl, now }) {
   if (fixed) await github.rest.issues.update({ ...repo, issue_number: n, state: "closed", state_reason: "completed" });
   return fixed ? "answered and closed" : "answered";
 }
+
+// Dec 9: disputes already answered with a "payment_failed" result (our payment never went through, so nothing was
+// tested; #68, #69) get one correction. If PayCheck has queued the re-test again, the issue goes back to waiting, and
+// the real result is posted here when it runs.
+async function correctUnpaid({ github, repo, issue, fetchImpl }) {
+  const n = issue.number;
+  const comments = await github.paginate(github.rest.issues.listComments, { ...repo, issue_number: n, per_page: 100 });
+  const owner = repo.owner.toLowerCase();
+  if (comments.some(c => (c.user?.login || "").toLowerCase() === owner)) return "maintainer is handling it";
+  const bot = comments.filter(c => c.user?.type === "Bot");
+  const i = bot.map(c => /The re-test is done/.test(c.body || "")).lastIndexOf(true);
+  if (i < 0 || !/\|\s*payment_failed\s*\|/.test(bot[i].body || "")) return "nothing to correct";
+  if (bot.slice(i + 1).some(c => /^\*\*Correction/.test(c.body || ""))) return "already corrected";
+  const urls = endpointsFrom(issue.body, issue.title);
+  let requeued = urls.length > 0;
+  for (const url of urls) {
+    try {
+      const r = await fetchImpl(`${API}/v1/dispute?url=${encodeURIComponent(url)}`, { headers: { accept: "application/json" } });
+      if (r.status === 404) continue;
+      const j = await r.json();
+      if (!(j.pending || j.done === false)) requeued = false;
+    } catch { return "api unreachable"; }
+  }
+  const lines = [
+    `**Correction:** the re-test above never reached your endpoint${urls.length > 1 ? "s" : ""}. ${OUR_PAYMENT_LINE} Our re-test queue should have waited while paid tests were paused, and that's fixed now.`,
+    "",
+    requeued ? "The re-test is queued again and runs when paid tests resume. The result will be posted here." : "The maintainer will queue the re-test again.",
+    "",
+    "If you'd like a result sooner, you can still fund a test of your own endpoint with the link in the first reply. Our tester pays your endpoint with it, so the money goes back to your payout wallet.",
+    "",
+    "_This reply was generated automatically._",
+  ];
+  await github.rest.issues.createComment({ ...repo, issue_number: n, body: lines.join("\n") });
+  if (requeued) await github.rest.issues.removeLabel({ ...repo, issue_number: n, name: "grade-dispute:answered" }).catch(() => {});
+  return requeued ? "corrected; waiting for the re-test again" : "corrected";
+}
+module.exports.correctUnpaid = correctUnpaid;
 
 module.exports.sweep = async ({ github, context, fetchImpl = fetch, now = Date.now() }) => {
   const repo = context.repo;
@@ -225,7 +269,14 @@ module.exports.sweep = async ({ github, context, fetchImpl = fetch, now = Date.n
   const issues = await github.paginate(github.rest.issues.listForRepo, { ...repo, state: "open", labels: "grade-dispute", per_page: 100 });
   const done = [];
   for (const issue of issues) {
-    if (issue.pull_request || hasLabel(issue, "grade-dispute:answered")) continue;
+    if (issue.pull_request) continue;
+    if (hasLabel(issue, "grade-dispute:answered")) {
+      if (now - Date.parse(issue.created_at) <= 14 * 86400_000) {
+        try { const r = await correctUnpaid({ github, repo, issue, fetchImpl }); if (/^corrected/.test(r)) done.push(`#${issue.number}: ${r}`); }
+        catch (e) { done.push(`#${issue.number}: correction error ${e?.message || e}`); }
+      }
+      continue;
+    }
     try { done.push(`#${issue.number}: ${await followUp({ github, repo, issue, fetchImpl, now })}`); }
     catch (e) { done.push(`#${issue.number}: error ${e?.message || e}`); }
   }

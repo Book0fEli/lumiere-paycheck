@@ -42,9 +42,11 @@ Paid routes use [x402](https://x402.org) on Base mainnet (USDC). Request the rou
 ```
 
 - `advice`: what to do, naming the actual cause. `headline`: the verdict and its main reason in one sentence.
-- `reasons`: every factor behind the grade, problems first. `factor` is `data`, `delivery`, `uptime`, `speed`, `wallet`, `price`, `listing`, `values`, `access` or `withdrawn`; `effect` is `positive`, `neutral` or `negative`; `limit` is the ceiling that factor puts on the grade; `at` is the date it's based on. Paid-test results say what came back and whether money was taken, kept or refunded.
+- `reasons`: every factor behind the grade, problems first. `factor` is `data`, `delivery`, `uptime`, `speed`, `wallet`, `price`, `listing`, `values`, `access`, `withdrawn` or `settlement` (claimed payments on unpaid checks); `effect` is `positive`, `neutral` or `negative`; `limit` is the ceiling that factor puts on the grade; `at` is the date it's based on. Paid-test results say what came back and whether money was taken, kept or refunded.
 - `points`: the published formula: uptime /40, speed /15, stability /25, delivery /20 (rescaled when not paid-tested yet). `decidedBy`: whether a rule capped the score, and which.
 - `check-payment` (REST and MCP) adds the same as `gradeHeadline` and `gradeReasons`. The leaderboard stays compact and doesn't include them.
+- `alternatives` (when the verdict is avoid; on `check-payment`, when `allow` is false): up to 3 endpoints from other sellers that passed a real paid test and do something similar (same category, closest listing first, one per seller): `{url, grade, score, priceUsd, page, category}`. Check the one you pick with `check-payment` before paying it.
+- Newer grade rules (v1.97.17), each explained in `reasons`: a listing change after the last passed paid test (`listing`, C until a new test passes), claimed payments on unpaid checks (`settlement`, C), and a price above the seller's own `openapi.json` `x-payment-info` (`price`, B).
 
 - `payToMode`: `fixed`, or `per_request` for sellers that issue a new payout address on every request (their address changes are normal and never count).
 - `walletChanges`: payout-wallet incidents in 7 days (avoid). `walletUnconfirmed`: changes nobody could confirm after 24 hours (caution). `walletConfirmed`: changes confirmed as the seller's own rotation (no effect). See [Payout-wallet changes](#payout-wallet-changes).
@@ -677,3 +679,16 @@ Decisions made during an increase record it in their context (`agent.tempIncreas
 ### MCP tools for an agent's own key
 
 Connecting to `https://lumierepaycheck.org/mcp` with `Authorization: Bearer <agent key>` adds three tools for that agent: `my_payment_compliance`, `get_agent_credential` (`audience`), and `request_limit_increase` (`dailyLimitUsd`, `hours`, `reason`). The public tool list doesn't change.
+
+## A2A (agent-to-agent) · free
+
+PayCheck is an A2A agent (protocol 0.3). Card: `GET /.well-known/agent-card.json` (also `/.well-known/agent.json`). Endpoint: `POST /a2a`, JSON-RPC 2.0, method `message/send`:
+
+```bash
+curl -X POST https://lumierepaycheck.org/a2a -H "content-type: application/json" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"message/send","params":{"message":{"role":"user","messageId":"m1","parts":[{"kind":"data","data":{"url":"https://api.seller.example/data","amount":"10000","payTo":"0xSELLER_WALLET","network":"eip155:8453"}}]}}}'
+```
+
+- A text part with an endpoint URL → its grade (same fields as `GET /v1/score`, plus `alternatives` when avoid).
+- A data part `{url, amount, payTo, network, asset?}` → a pre-payment check (same as `POST /v1/check-payment`).
+- The result is a message with a one-sentence text part and a data part. Every answer is immediate: `tasks/*` return -32001 and `message/stream` -32004. Nothing to check → -32602. Same free daily limits as the API.

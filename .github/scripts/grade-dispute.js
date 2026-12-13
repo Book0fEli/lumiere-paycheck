@@ -81,6 +81,13 @@ module.exports = async ({ github, context, fetchImpl = fetch }) => {
     if (notNeeded.some(x => x.j.why === "strikes")) lines.push("", "If an automatic re-test delivers while this issue is open, I'll post the result here and close it.");
     lines.push("", "Each endpoint's page lists its free checks with UTC timestamps under **Recent failed checks**.");
   }
+  // v1.97.17: newer grade flags (claimed settlements, listing changes, price above the seller's own docs), each with
+  // what it means and how to clear it, so a seller isn't left guessing.
+  const flagged = monitored.filter(x => Array.isArray(x.j.flags) && x.j.flags.length);
+  if (flagged.length) {
+    lines.push("", "**Also affecting the grade:**", "");
+    for (const { url, j } of flagged) for (const f of j.flags) lines.push(`- ${one ? "" : `\`${short(url)}\`: `}${f.text} **To clear it:** ${f.fix}`);
+  }
   if (missing.length) lines.push("", `Not in the monitored catalog (no grade yet): ${missing.map(x => `\`${x.url}\``).join(", ")}.`);
   if (results.some(x => x.status === 0)) lines.push("", "Some endpoints couldn't be checked just now; the maintainer will follow up.");
   lines.push(

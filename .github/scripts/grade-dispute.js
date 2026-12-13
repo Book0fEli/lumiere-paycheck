@@ -101,7 +101,9 @@ module.exports.retestCell = retestCell;
 // ---------------------------------------------------------------------------------------------------------------
 // Follow-up (scheduled): once the queued re-test has run, post the result on the dispute and close it if resolved.
 // Progress is tracked with a label so nothing is posted twice: grade-dispute -> grade-dispute:answered.
-// Skipped: issues the maintainer has already replied on (they're handling it), and issues older than 14 days.
+// Skipped: issues older than 14 days. Dec 13 (#73): once the maintainer has replied, the bot still posts a finished
+// test result (and closes the issue when the grade went up), but nothing else: no "still waiting" or "couldn't run"
+// notes, which the maintainer is handling.
 const ORDER = { A: 5, B: 4, C: 3, D: 2, F: 1 };
 const hasLabel = (issue, name) => (issue.labels || []).some(l => (l.name || l) === name);
 const short = (url) => url.replace(/^https?:\/\//, "");
@@ -137,7 +139,7 @@ async function followUp({ github, repo, issue, fetchImpl, now }) {
   if (!urls.length) return "no url";
   const comments = await github.paginate(github.rest.issues.listComments, { ...repo, issue_number: n, per_page: 100 });
   const owner = repo.owner.toLowerCase();
-  if (comments.some(c => (c.user?.login || "").toLowerCase() === owner)) return "maintainer is handling it";
+  const maintainer = comments.some(c => (c.user?.login || "").toLowerCase() === owner);
   const first = comments.find(c => c.user?.type === "Bot" && /Here's where/.test(c.body || ""));
   const before = gradesBefore(first?.body, urls);
 
@@ -166,6 +168,7 @@ async function followUp({ github, repo, issue, fetchImpl, now }) {
   }
   if (now - opened > 14 * 86400_000) return "too old";
   if (waiting) {
+    if (maintainer) return "re-test still running (maintainer has replied)";
     // A free re-test blocked for days by the weekly wallet limit: say so once, with a way to get it tested now.
     if (blocked.length && !hasLabel(issue, "grade-dispute:blocked")) {
       const lines = [];
@@ -187,6 +190,7 @@ async function followUp({ github, repo, issue, fetchImpl, now }) {
     return "re-test still running";
   }
   if (!rows.length) return "nothing to report";
+  if (maintainer && rows.every(x => !x.outcome)) return "maintainer is handling it";
 
   const delivered = rows.every(x => x.outcome === "delivered");
   const fixed = delivered && rows.every(x => x.j.grade === "A" || (x.before && ORDER[x.j.grade] > (ORDER[x.before.grade] || 0)));
@@ -202,6 +206,7 @@ async function followUp({ github, repo, issue, fetchImpl, now }) {
     ...rows.map(({ url, j, outcome, before }) => `| [${short(url)}](${j.page}) | ${before ? before.grade : "—"} | **${j.grade}** | ${j.score ?? "—"} | ${j.verdict ?? "—"} | ${outcome ? (OUTCOME[outcome] || outcome) : "couldn't run (not counted)"} |`),
     "",
   ];
+  if (fixed && rows.some(x => x.j.listingCapped)) lines.push("It's capped at B because the response doesn't match the example in the listing. The endpoint page shows which fields differ.", "");
   if (rows.some(x => x.ours)) lines.push(OUR_PAYMENT_LINE, "");
   if (rows.some(x => !x.outcome && !x.ours)) lines.push("A re-test that couldn't run (endpoint unreachable, price changed, or our daily test budget) never counts against the grade.", "");
   lines.push(fixed ? "Closing this out. If anything looks off again, open a new dispute anytime."

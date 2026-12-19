@@ -14,11 +14,11 @@ body:
         Free re-tests cover endpoints priced at $0.05 or less per call. For pricier endpoints, or if a free re-test is held by a limit,
         the bot posts a link to fund a test at your endpoint's own price (the money goes back to your payout wallet).
         Rules and limits: https://lumierepaycheck.org/docs/sellers#5-if-you-think-a-grade-is-wrong
-  - type: input
+  - type: textarea
     id: endpoint
     attributes:
       label: Endpoint URL
-      description: The full x402 endpoint, including the path.
+      description: The full x402 endpoint, including the path. Several on the same issue are fine, one per line (up to 10; open another dispute for more).
       placeholder: https://api.example.com/v1/data
     validations:
       required: true

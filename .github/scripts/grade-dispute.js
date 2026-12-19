@@ -2,12 +2,15 @@
 // Lumière PayCheck and posts each endpoint's current score.
 // Runs via .github/workflows/grade-dispute.yml (no secrets needed).
 const API = process.env.PAYCHECK_URL || "https://lumierepaycheck.org";
-const MAX_URLS = 5;
+// Dec 2026 (#75): 10 (was 5). A seller listed 8 routes and 3 were silently left out; the first reply now also says which
+// ones it didn't take.
+const MAX_URLS = 10;
 
-// Endpoint URLs from the issue (up to 5): the form's "### Endpoint URL" field, other ways of writing it, or the
+// Endpoint URLs from the issue (up to 10): the form's "### Endpoint URL" field, other ways of writing it, or the
 // title. See issue-url.js.
 const { urlsFrom, pendingNoUrl, noUrlMessage, neverAnswered } = require("./issue-url.js");
 const endpointsFrom = (body, title) => urlsFrom(body, title, MAX_URLS);
+const leftOutFrom = (body, title) => urlsFrom(body, title, 100).slice(MAX_URLS);
 
 // The "Re-test" column: queued, not needed (and why, in the text below), or already asked for today.
 function retestCell(j) {
@@ -89,6 +92,8 @@ module.exports = async ({ github, context, fetchImpl = fetch }) => {
     for (const { url, j } of flagged) for (const f of j.flags) lines.push(`- ${one ? "" : `\`${short(url)}\`: `}${f.text} **To clear it:** ${f.fix}`);
   }
   if (missing.length) lines.push("", `Not in the monitored catalog (no grade yet): ${missing.map(x => `\`${x.url}\``).join(", ")}.`);
+  const leftOut = leftOutFrom(issue.body, issue.title);
+  if (leftOut.length) lines.push("", `One dispute covers up to ${MAX_URLS} endpoints, so ${leftOut.length === 1 ? "this one wasn't" : "these weren't"} included: ${leftOut.map(u => `\`${short(u)}\``).join(", ")}. Open another dispute for ${leftOut.length === 1 ? "it" : "them"}.`);
   if (results.some(x => x.status === 0)) lines.push("", "Some endpoints couldn't be checked just now; the maintainer will follow up.");
   lines.push(
     "",
@@ -124,6 +129,13 @@ const OUTCOME = {
 // example our tester wallet ran low), so it's reported as "couldn't run", never as the endpoint's result.
 const OUR_SIDE = new Set(["payment_failed"]);
 const OUR_PAYMENT_LINE = "Our test payment didn't go through, so nothing was tested. That's on our side, not yours, and it never counts against the grade.";
+// Dec 2026 (#71): a payment that reached the seller and was turned down (their server answered 402 again) is theirs to
+// look at, not ours. PayCheck says so (lastPaidTest.sellerRejected), with what their server said.
+const rejectedLine = (rows) => {
+  const said = rows.map(x => x.j.lastPaidTest && x.j.lastPaidTest.sellerSaid).filter(Boolean);
+  const at = rows.map(x => x.j.lastPaidTest && x.j.lastPaidTest.at).filter(Boolean).sort()[0];
+  return `Our tester sent a signed payment${at ? ` at ${at.slice(0, 19).replace("T", " ")} UTC` : ""}, and your server answered 402 again without taking it${said.length ? ` (it said: "${said[0]}")` : ""}. Nothing was charged, and it never counts against the grade. Your server or facilitator logs for that time should show the real reason (for example a verification error, or an amount, token or \`payTo\` mismatch). Reply here once it's fixed and the maintainer will queue another re-test.`;
+};
 
 // Grades from the bot's first reply: rows like "| [host/path](...) | **B** | 85 |" (or the older one-endpoint table).
 function gradesBefore(text, urls) {
@@ -170,8 +182,9 @@ async function followUp({ github, repo, issue, fetchImpl, now }) {
     }
     if (!j.done) { waiting = true; if (j.blocked) blocked.push({ url, b: j.blocked }); continue; }
     const ran = j.lastPaidTest && Date.parse(j.lastPaidTest.at) >= Date.parse(j.request.requestedAt);
-    const ours = ran && OUR_SIDE.has(j.lastPaidTest.outcome);
-    rows.push({ url, j, outcome: ran && !ours ? j.lastPaidTest.outcome : null, ours, before: before[url] });
+    const rejected = ran && j.lastPaidTest.outcome === "payment_failed" && !!j.lastPaidTest.sellerRejected;
+    const ours = ran && OUR_SIDE.has(j.lastPaidTest.outcome) && !rejected;
+    rows.push({ url, j, outcome: ran && !ours && !rejected ? j.lastPaidTest.outcome : null, ours, rejected, before: before[url] });
   }
   if (now - opened > 14 * 86400_000) return "too old";
   if (waiting) {
@@ -179,7 +192,16 @@ async function followUp({ github, repo, issue, fetchImpl, now }) {
     // A free re-test blocked for days by the weekly wallet limit: say so once, with a way to get it tested now.
     if (blocked.length && !hasLabel(issue, "grade-dispute:blocked")) {
       const lines = [];
-      for (const { url, b } of blocked) {
+      // Dec 2026 (#75): what's already done is posted now instead of waiting for the blocked ones, which can take days.
+      if (rows.length) lines.push("**Done so far:**", "", "| Endpoint | Grade before | Grade now | Score | Verdict | Re-test |", "|---|---|---|---|---|---|",
+        ...rows.map(({ url, j, outcome, before, rejected }) => `| [${short(url)}](${j.page}) | ${before ? before.grade : "—"} | **${j.grade}** | ${j.score ?? "—"} | ${j.verdict ?? "—"} | ${outcome ? (OUTCOME[outcome] || outcome) : rejected ? "payment turned down by your server (not counted)" : "couldn't run (not counted)"} |`), "");
+      if (rows.some(x => x.rejected)) lines.push(rejectedLine(rows.filter(x => x.rejected)), "");
+      const sellerSide = blocked.filter(x => x.b.reason === "tester_price");
+      if (sellerSide.length) {
+        lines.push(`⏸️ **${sellerSide.length === 1 ? `The re-test for \`${short(sellerSide[0].url)}\` can't run yet` : `The re-tests for ${sellerSide.map(x => `\`${short(x.url)}\``).join(", ")} can't run yet`}.** ${sellerSide[0].b.message}`, "");
+        if (sellerSide[0].b.fix) lines.push(`**To fix it:** ${sellerSide[0].b.fix}`, "");
+      }
+      for (const { url, b } of blocked.filter(x => x.b.reason !== "tester_price")) {
         lines.push(`⏸️ **The free re-test for \`${short(url)}\` ${b.reason === "price_above_test_cap" ? "can't run" : "is waiting"}.** ${b.message}`, "");
         if (b.fund) lines.push(
           `**To get it tested now,** fund one paid test at the endpoint's own price (**${b.fund.price}** in USDC on Base). It's paid to our tester wallet and held for this test; the tester pays your endpoint that same amount, so the money goes back to your payout wallet, and anything the test doesn't spend is returned to you. Send one x402 payment with any x402 client:`,
@@ -188,11 +210,12 @@ async function followUp({ github, repo, issue, fetchImpl, now }) {
         else if (b.fundUnavailable) lines.push(`A funded test isn't available for this endpoint (${String(b.fundUnavailable).replace(/^[a-z_]+: /, "")}), so the free re-test will run as soon as the weekly total allows.`, "");
       }
       if (blocked.some(x => x.b.reason === "wallet_weekly_cap")) lines.push("If you don't fund one, the free re-test still runs on its own once the limit allows, and the result is posted here.", "");
+      else if (blocked.every(x => x.b.reason === "tester_price")) lines.push("This issue stays open until then; the result is posted here automatically.", "");
       else lines.push("This issue stays open until a funded test runs; its result is posted here automatically.", "");
       lines.push("_This reply was generated automatically._");
       await github.rest.issues.createComment({ ...repo, issue_number: n, body: lines.join("\n") });
       await github.rest.issues.addLabels({ ...repo, issue_number: n, labels: ["grade-dispute:blocked"] }).catch(() => {});
-      return "blocked: offered a funded test";
+      return blocked.every(x => x.b.reason === "tester_price") ? "blocked: seller's price mismatch explained" : "blocked: offered a funded test";
     }
     return "re-test still running";
   }
@@ -210,14 +233,15 @@ async function followUp({ github, repo, issue, fetchImpl, now }) {
     "",
     "| Endpoint | Grade before | Grade now | Score | Verdict | Re-test |",
     "|---|---|---|---|---|---|",
-    ...rows.map(({ url, j, outcome, before }) => `| [${short(url)}](${j.page}) | ${before ? before.grade : "—"} | **${j.grade}** | ${j.score ?? "—"} | ${j.verdict ?? "—"} | ${outcome ? (OUTCOME[outcome] || outcome) : "couldn't run (not counted)"} |`),
+    ...rows.map(({ url, j, outcome, before, rejected }) => `| [${short(url)}](${j.page}) | ${before ? before.grade : "—"} | **${j.grade}** | ${j.score ?? "—"} | ${j.verdict ?? "—"} | ${outcome ? (OUTCOME[outcome] || outcome) : rejected ? "payment turned down by your server (not counted)" : "couldn't run (not counted)"} |`),
     "",
   ];
   if (fixed && rows.some(x => x.j.listingCapped)) lines.push("It's capped at B because the response doesn't match the example in the listing. The endpoint page shows which fields differ.", "");
   if (rows.some(x => x.ours)) lines.push(OUR_PAYMENT_LINE, "");
-  if (rows.some(x => !x.outcome && !x.ours)) lines.push("A re-test that couldn't run (endpoint unreachable, price changed, or our daily test budget) never counts against the grade.", "");
+  if (rows.some(x => x.rejected)) lines.push(rejectedLine(rows.filter(x => x.rejected)), "");
+  if (rows.some(x => !x.outcome && !x.ours && !x.rejected)) lines.push("A re-test that couldn't run (endpoint unreachable, price changed, or our daily test budget) never counts against the grade.", "");
   lines.push(fixed ? "Closing this out. If anything looks off again, open a new dispute anytime."
-                   : rows.every(x => !x.outcome) ? "Nothing was tested, so there's nothing for you to fix. The maintainer will queue another re-test."
+                   : rows.every(x => !x.outcome) && !rows.some(x => x.rejected) ? "Nothing was tested, so there's nothing for you to fix. The maintainer will queue another re-test."
                    : "If you fix something on your side, reply here and the maintainer will queue another re-test.",
              "", "_This reply was generated automatically._");
   await github.rest.issues.createComment({ ...repo, issue_number: n, body: lines.join("\n") });

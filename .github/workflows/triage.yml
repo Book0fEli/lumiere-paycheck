@@ -1,0 +1,23 @@
+name: Triage bot
+# Issues opened without a form that are about an endpoint get an answer within minutes (#7, #20, #54 waited for the
+# maintainer). Issues with their own bot, the maintainer's, and ones not about an endpoint are left alone.
+on:
+  issues:
+    types: [opened]
+permissions:
+  issues: write
+  contents: read
+concurrency:
+  group: triage-${{ github.event.issue.number }}
+  cancel-in-progress: false
+jobs:
+  triage:
+    if: github.event.issue.pull_request == null
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const bot = require('./.github/scripts/triage.js');
+            core.info(`triage: ${await bot.onOpened({ github, context })}`);

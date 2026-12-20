@@ -1,0 +1,21 @@
+name: Bot tests
+# Every change to the issue bots is checked against every real issue so far (replayed from test/fixtures/issues.json)
+# plus scenario tests, before it can misbehave on a live issue.
+on:
+  push:
+    paths: [".github/**"]
+  pull_request:
+    paths: [".github/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node .github/test/run.js
+      - run: node .github/test/dispute-dec.test.cjs

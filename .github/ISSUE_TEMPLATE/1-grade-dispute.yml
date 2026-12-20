@@ -11,8 +11,9 @@ body:
         Checks where our monitor was rate-limited, blocked by a firewall, or hit a network we don't support never count.
         When you submit, a bot replies automatically with the current score and queues a paid re-test. When the re-test has run,
         it posts the result here (grade before and after) and closes the issue if the grade is fixed.
-        Free re-tests cover endpoints priced at $0.05 or less per call. For pricier endpoints, or if a free re-test is held by a limit,
-        the bot posts a link to fund a test at your endpoint's own price (the money goes back to your payout wallet).
+        If a free re-test can't cover your endpoint (its price, or a limit), the bot says so and posts a link to fund a test at
+        your endpoint's own price (the money goes back to your payout wallet).
+        After you fix something, comment `/retest` (one re-test per endpoint every 24 hours), or `/status` for a fresh check.
         Rules and limits: https://lumierepaycheck.org/docs/sellers#5-if-you-think-a-grade-is-wrong
   - type: textarea
     id: endpoint

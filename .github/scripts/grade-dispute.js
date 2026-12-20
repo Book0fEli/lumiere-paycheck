@@ -9,6 +9,7 @@ const MAX_URLS = 10;
 // Endpoint URLs from the issue (up to 10): the form's "### Endpoint URL" field, other ways of writing it, or the
 // title. See issue-url.js.
 const { urlsFrom, pendingNoUrl, noUrlMessage, neverAnswered } = require("./issue-url.js");
+const C = require("./common.js");
 const endpointsFrom = (body, title) => urlsFrom(body, title, MAX_URLS);
 const leftOutFrom = (body, title) => urlsFrom(body, title, 100).slice(MAX_URLS);
 
@@ -23,14 +24,27 @@ function retestCell(j) {
 module.exports = async ({ github, context, fetchImpl = fetch }) => {
   const issue = context.payload.issue;
   // Seller-funded test requests share the "Endpoint URL" field; seller-test.js handles those.
-  if (/^seller test/i.test(issue.title || "") || (issue.labels || []).some(l => (l.name || l) === "seller-test")) return "seller test";
-  const isDispute = /^grade dispute/i.test(issue.title || "") || /###\s*Endpoint URL/i.test(issue.body || "");
+  const kind = C.kindOf(issue);
+  if (kind === "seller-test" || kind === "bulk") return kind;
+  const isDispute = kind === "dispute" || (!kind && /###\s*Endpoint URL/i.test(issue.body || ""));
   if (!isDispute) return "not a dispute";
   const say = (body) => github.rest.issues.createComment({ ...context.repo, issue_number: issue.number, body });
   const urls = endpointsFrom(issue.body, issue.title);
   if (!urls.length) {
     await say(noUrlMessage("dispute"));
     return "no url";
+  }
+
+  // Dec 20: the same endpoints already disputed in an open issue (#56/#80, #44/#45, #70/#72): point there, don't run twice.
+  const cfg = await C.config(fetchImpl);
+  let dupes = [];
+  try { dupes = await C.duplicates({ github, repo: context.repo, issue, kind: "dispute", urls, urlsOf: (o) => endpointsFrom(o.body, o.title) }); } catch { dupes = []; }
+  const covered = new Set(dupes.flatMap(d => d.urls));
+  if (dupes.length && urls.every(u => covered.has(u.toLowerCase().replace(/\/+$/, "")))) {
+    await say(`Thanks! ${urls.length === 1 ? "This endpoint is" : "These endpoints are"} already being handled in ${dupes.map(d => `#${d.number}`).join(", ")}, so I'm closing this one as a duplicate to keep everything in one place. Follow ${dupes.length === 1 ? "that issue" : "those issues"} for the re-test result, or comment \`/status\` there for a fresh check.\n\n_This reply was generated automatically._`);
+    try { await github.rest.issues.update({ ...context.repo, issue_number: issue.number, state: "closed", state_reason: "not_planned" }); } catch { /* best effort */ }
+    try { await github.rest.issues.addLabels({ ...context.repo, issue_number: issue.number, labels: ["grade-dispute", "duplicate"] }); } catch { /* optional */ }
+    return `duplicate of ${dupes.map(d => `#${d.number}`).join(", ")}`;
   }
 
   const results = [];
@@ -67,7 +81,8 @@ module.exports = async ({ github, context, fetchImpl = fetch }) => {
   const notNeeded = monitored.filter(x => x.j.retestNeeded === false);
   // v1.79.3: free paid re-tests paused (PayCheck says so): don't promise a result in hours; offer the funded test.
   if (paused.length) {
-    lines.push("**Free paid re-tests are paused right now.** Your request stays queued and runs when they resume; waiting never affects the grade.", "");
+    const nets = [...new Set(paused.map(x => C.networkName(x.j.network)))];
+    lines.push(`**Free paid re-tests${nets.length === 1 && nets[0] !== "this network" ? ` on ${nets[0]}` : ""} are paused right now.** Your request stays queued and runs when they resume; waiting never affects the grade.`, "");
     const fundable = paused.filter(x => x.j.fundUrl);
     if (fundable.length) {
       lines.push("**Want a result sooner?** Fund a test of your own endpoint at its own price, with any x402 client (USDC on Base). Our tester pays your endpoint with it, so the money goes back to your payout wallet, and the result is posted here:", "");
@@ -91,6 +106,14 @@ module.exports = async ({ github, context, fetchImpl = fetch }) => {
     lines.push("", "**Also affecting the grade:**", "");
     for (const { url, j } of flagged) for (const f of j.flags) lines.push(`- ${one ? "" : `\`${short(url)}\`: `}${f.text} **To clear it:** ${f.fix}`);
   }
+  // v1.97.24: a Bazaar listing that still shows a different price than the live quote (e.g. right after a price cut).
+  const listed = monitored.filter(x => x.j.listingPrice && x.j.listingPrice.differs);
+  if (listed.length) {
+    lines.push("", "**Check your listing:**", "");
+    for (const { url, j } of listed) lines.push(`- ${one ? "" : `\`${short(url)}\`: `}${j.listingPrice.text}`);
+  }
+  if (dupes.length) lines.push("", `Some of these are also in ${dupes.map(d => `#${d.number}`).join(", ")}; results are posted on both.`);
+  lines.push("", `**Evidence:** ${monitored.map(({ url, j }) => `${one ? "" : `\`${short(url)}\`: `}${C.evidence(cfg, url, j)}`).join("; ")}.`);
   if (missing.length) lines.push("", `Not in the monitored catalog (no grade yet): ${missing.map(x => `\`${x.url}\``).join(", ")}.`);
   const leftOut = leftOutFrom(issue.body, issue.title);
   if (leftOut.length) lines.push("", `One dispute covers up to ${MAX_URLS} endpoints, so ${leftOut.length === 1 ? "this one wasn't" : "these weren't"} included: ${leftOut.map(u => `\`${short(u)}\``).join(", ")}. Open another dispute for ${leftOut.length === 1 ? "it" : "them"}.`);
@@ -99,6 +122,8 @@ module.exports = async ({ github, context, fetchImpl = fetch }) => {
     "",
     "Checks where our monitor was rate-limited, blocked by a firewall, or couldn't read the payment network never count against an endpoint, and a failed paid check only counts if a re-test about two hours later fails too. " +
       (anyQueued || paused.length ? "If something still looks wrong after the re-test, reply here with timestamps from your own logs." : "If you think a check was counted by mistake, reply here with timestamps from your own logs and the maintainer will look."),
+    "",
+    "Once you've fixed something on your side, comment `/retest` (one re-test per endpoint every 24 hours), or `/status` for a fresh check.",
     "",
     "_This reply was generated automatically._",
   );
@@ -163,7 +188,7 @@ async function followUp({ github, repo, issue, fetchImpl, now }) {
   const before = gradesBefore(first?.body, urls);
 
   const opened = Date.parse(issue.created_at);
-  const rows = [], blocked = [];
+  const rows = [], blocked = [], pendingRows = [];
   let waiting = false;
   for (const url of urls) {
     let r, j;
@@ -180,13 +205,13 @@ async function followUp({ github, repo, issue, fetchImpl, now }) {
       else if (j.delivery === "failing") waiting = true;
       continue;
     }
-    if (!j.done) { waiting = true; if (j.blocked) blocked.push({ url, b: j.blocked }); continue; }
+    if (!j.done) { waiting = true; pendingRows.push({ url, j }); if (j.blocked) blocked.push({ url, b: j.blocked }); continue; }
     const ran = j.lastPaidTest && Date.parse(j.lastPaidTest.at) >= Date.parse(j.request.requestedAt);
     const rejected = ran && j.lastPaidTest.outcome === "payment_failed" && !!j.lastPaidTest.sellerRejected;
     const ours = ran && OUR_SIDE.has(j.lastPaidTest.outcome) && !rejected;
     rows.push({ url, j, outcome: ran && !ours && !rejected ? j.lastPaidTest.outcome : null, ours, rejected, before: before[url] });
   }
-  if (now - opened > 14 * 86400_000) return "too old";
+  if (now - opened > 30 * 86400_000) return "too old";
   if (waiting) {
     if (maintainer) return "re-test still running (maintainer has replied)";
     // A free re-test blocked for days by the weekly wallet limit: say so once, with a way to get it tested now.
@@ -217,10 +242,22 @@ async function followUp({ github, repo, issue, fetchImpl, now }) {
       await github.rest.issues.addLabels({ ...repo, issue_number: n, labels: ["grade-dispute:blocked"] }).catch(() => {});
       return blocked.every(x => x.b.reason === "tester_price") ? "blocked: seller's price mismatch explained" : "blocked: offered a funded test";
     }
+    // Dec 20: a re-test still waiting after 3 hours gets one status comment (edited in place, not a new reply each time)
+    // that says what it's waiting for, so nobody has to ask.
+    const oldest = pendingRows.map(x => x.j.request && x.j.request.requestedAt).filter(Boolean).sort()[0];
+    if (oldest && !blocked.length && now - Date.parse(oldest) > 3 * 3600_000) {      // held ones were already explained
+      const why = pendingRows.some(x => x.j.networkPaused) ? `paid tests on ${C.networkName((pendingRows.find(x => x.j.networkPaused) || {}).j.network)} are paused right now; it runs as soon as they resume`
+        : "the queue shares a daily test budget, so on busy days a re-test can wait until the next day";
+      await C.upsertStatus({ github, repo, n, body: [
+        `Waiting for the paid re-test of ${pendingRows.map(x => `\`${short(x.url)}\``).join(", ")} (asked for at ${C.utc(oldest)}).`, "",
+        `It hasn't run yet because ${why}. Waiting never affects the grade, and the result is posted here as a new comment.`].join("\n") }).catch(() => {});
+    }
     return "re-test still running";
   }
   if (!rows.length) return "nothing to report";
-  if (maintainer && rows.every(x => !x.outcome)) return "maintainer is handling it";
+  // Dec 20: a payment the seller's server turned down is posted too (it's theirs to fix), even after the maintainer
+  // has replied (#71: the maintainer re-queued it and the result never appeared).
+  if (maintainer && rows.every(x => !x.outcome && !x.rejected)) return "maintainer is handling it";
 
   const delivered = rows.every(x => x.outcome === "delivered");
   const fixed = delivered && rows.every(x => x.j.grade === "A" || (x.before && ORDER[x.j.grade] > (ORDER[x.before.grade] || 0)));
@@ -240,10 +277,14 @@ async function followUp({ github, repo, issue, fetchImpl, now }) {
   if (rows.some(x => x.ours)) lines.push(OUR_PAYMENT_LINE, "");
   if (rows.some(x => x.rejected)) lines.push(rejectedLine(rows.filter(x => x.rejected)), "");
   if (rows.some(x => !x.outcome && !x.ours && !x.rejected)) lines.push("A re-test that couldn't run (endpoint unreachable, price changed, or our daily test budget) never counts against the grade.", "");
+  const cfg = await C.config(fetchImpl);
+  lines.push(`**Evidence:** ${rows.map(({ url, j }) => `${one ? "" : `\`${short(url)}\`: `}${C.evidence(cfg, url, j)}`).join("; ")}.`, "");
   lines.push(fixed ? "Closing this out. If anything looks off again, open a new dispute anytime."
-                   : rows.every(x => !x.outcome) && !rows.some(x => x.rejected) ? "Nothing was tested, so there's nothing for you to fix. The maintainer will queue another re-test."
-                   : "If you fix something on your side, reply here and the maintainer will queue another re-test.",
+                   : rows.every(x => !x.outcome) && !rows.some(x => x.rejected) ? "Nothing was tested, so there's nothing for you to fix. Another re-test is queued automatically when the 24-hour limit allows."
+                   : "Once you've fixed something on your side, reply here (or comment `/retest`) and I'll queue another re-test as soon as the 24-hour limit allows.",
              "", "_This reply was generated automatically._");
+  const untested = rows.every(x => !x.outcome) && !rows.some(x => x.rejected);
+  lines.push(untested ? "<!-- result:untested -->" : "<!-- result:tested -->");
   await github.rest.issues.createComment({ ...repo, issue_number: n, body: lines.join("\n") });
   await github.rest.issues.addLabels({ ...repo, issue_number: n, labels: ["grade-dispute:answered"] }).catch(() => {});
   if (fixed) await github.rest.issues.update({ ...repo, issue_number: n, state: "closed", state_reason: "completed" });
@@ -287,6 +328,118 @@ async function correctUnpaid({ github, repo, issue, fetchImpl }) {
 }
 module.exports.correctUnpaid = correctUnpaid;
 
+
+// ---------------------------------------------------------------------------------------------------------------
+// Dec 20 (v1.97.24): re-tests without waiting for the maintainer.
+//   - /retest (the issue's author or the maintainer): queue a new paid re-test, or say when the 24-hour limit allows it.
+//   - /status: a fresh table of where each endpoint stands.
+//   - Automatically: after a result was posted and the author has replied since (usually "fixed it"), or when the last
+//     re-test couldn't run at all, a new re-test is queued as soon as the 24-hour limit allows (#71 waited on the
+//     maintainer for this).
+const REQUEUE_MARK = (id) => `<!-- requeue-for:${id} -->`;
+
+async function getDispute(fetchImpl, url) {
+  const r = await fetchImpl(`${API}/v1/dispute?url=${encodeURIComponent(url)}`, { headers: { accept: "application/json" } });
+  return { status: r.status, j: await r.json().catch(() => ({})) };
+}
+
+/** Ask for a new re-test of each endpoint. Returns what happened to each. */
+async function requeue({ issue, fetchImpl }) {
+  const out = { queued: [], already: [], later: [], notNeeded: [], missing: [] };
+  for (const url of endpointsFrom(issue.body, issue.title)) {
+    const { status, j } = await getDispute(fetchImpl, url);
+    if (status === 404) { out.missing.push({ url }); continue; }
+    if (status !== 200) throw new Error(`api ${status}`);
+    if (j.pending) { out.already.push({ url, j }); continue; }
+    if (j.nextRetestAt) { out.later.push({ url, at: j.nextRetestAt, j }); continue; }
+    const r = await fetchImpl(`${API}/v1/dispute`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ url }) });
+    const p = await r.json().catch(() => ({}));
+    if (p.queued) out.queued.push({ url, j: p });
+    else if (p.retestNeeded === false) out.notNeeded.push({ url, j: p });
+    else out.later.push({ url, at: p.nextRetestAt || null, j: p });
+  }
+  return out;
+}
+
+function requeueText(r, who) {
+  const L = [];
+  const list = (xs) => xs.map(x => `\`${short(x.url)}\``).join(", ");
+  if (r.queued.length) L.push(`🔁 **New paid re-test queued** for ${list(r.queued)}${who ? ` (${who})` : ""}. Results usually appear within a few hours, and I'll post them here.`);
+  if (r.already.length) L.push(`A re-test is already queued for ${list(r.already)}; its result will be posted here.`);
+  if (r.later.length) L.push(`${list(r.later)}: one re-test per endpoint every 24 hours, so the next one can run after ${r.later.map(x => x.at ? C.utc(x.at) : "the limit resets").filter((v, i, a) => a.indexOf(v) === i).join(" / ")}. I'll queue it automatically then; nothing else to do.`);
+  for (const x of r.notNeeded) L.push(`\`${short(x.url)}\`: no paid re-test needed. ${x.j.note || "A paid test can't change this grade."}`);
+  if (r.missing.length) L.push(`Not in the monitored catalog: ${list(r.missing)}.`);
+  return L.join("\n\n");
+}
+
+async function statusTable({ issue, fetchImpl, cfg }) {
+  const rows = [];
+  for (const url of endpointsFrom(issue.body, issue.title)) {
+    const { status, j } = await getDispute(fetchImpl, url);
+    if (status === 404) { rows.push(`| \`${short(url)}\` | not monitored | | | | |`); continue; }
+    const last = j.lastPaidTest ? `${OUTCOME[j.lastPaidTest.outcome] || (j.lastPaidTest.sellerRejected ? "payment turned down by your server" : j.lastPaidTest.outcome)} (${C.utc(j.lastPaidTest.at)})` : "none yet";
+    const re = j.pending ? (j.blocked ? `held: ${j.blocked.reason === "tester_price" ? "price mismatch" : j.blocked.reason.replace(/_/g, " ")}` : j.networkPaused ? `queued (paid tests on ${C.networkName(j.network)} paused)` : "queued")
+      : j.nextRetestAt ? `next allowed after ${C.utc(j.nextRetestAt)}` : "can be queued now (`/retest`)";
+    rows.push(`| [${short(url)}](${j.page}) | **${j.grade ?? "?"}** | ${j.score ?? "—"} | ${last} | ${re} | [receipts](${j.receipts || cfg.links.receipts + encodeURIComponent(url)}) |`);
+  }
+  return ["| Endpoint | Grade | Score | Last paid test | Re-test | Evidence |", "|---|---|---|---|---|---|", ...rows].join("\n");
+}
+
+async function afterQueued({ github, repo, issue }) {
+  for (const name of ["grade-dispute:answered", "grade-dispute:blocked"]) await github.rest.issues.removeLabel({ ...repo, issue_number: issue.number, name }).catch(() => {});
+}
+
+/** A /retest or /status comment from the author or the maintainer. */
+async function onCommand({ github, repo, issue, comment, fetchImpl }) {
+  const cmds = C.commands(comment.body);
+  const cfg = await C.config(fetchImpl);
+  const say = (body) => github.rest.issues.createComment({ ...repo, issue_number: issue.number, body });
+  if (!endpointsFrom(issue.body, issue.title).length) { await say(noUrlMessage("dispute")); return "command: no url"; }
+  if (cmds.has("retest")) {
+    if (issue.state !== "open") await github.rest.issues.update({ ...repo, issue_number: issue.number, state: "open" }).catch(() => {});
+    const r = await requeue({ issue, fetchImpl });
+    if (r.queued.length) await afterQueued({ github, repo, issue });
+    // Handled: the sweep won't queue again for this comment (a "later" one stays open and is queued when allowed).
+    await say(`${requeueText(r, "asked for with /retest")}\n\n${r.later.length ? "" : REQUEUE_MARK(comment.id)}_This reply was generated automatically._`);
+    return `command retest: ${r.queued.length} queued, ${r.later.length} later`;
+  }
+  await say(`Here's where things stand right now:\n\n${await statusTable({ issue, fetchImpl, cfg })}\n\n${REQUEUE_MARK(comment.id)}_This reply was generated automatically._`);
+  return "command status";
+}
+
+/** Sweep: queue the re-test an author's reply (or an untested result) is waiting for, once the 24-hour limit allows. */
+async function autoRetest({ github, repo, issue, fetchImpl, now }) {
+  if (now - Date.parse(issue.created_at) > 30 * 86400_000) return null;
+  const comments = await C.listComments(github, repo, issue.number);
+  const bot = comments.filter(c => C.isBotUser(c.user) && !C.isStatus(c));
+  const lastBot = bot[bot.length - 1];
+  if (!lastBot) return null;
+  const author = issue.user && issue.user.login;
+  const after = comments.filter(c => !C.isBotUser(c.user) && Date.parse(c.created_at) > Date.parse(lastBot.created_at));
+  // The trigger: the author's latest reply after our last comment, or a /retest from the maintainer; else an untested result.
+  const trigger = [...after].reverse().find(c => c.user.login === author || (C.isOwner(repo, c.user.login) && C.commands(c.body).has("retest")));
+  const answered = hasLabel(issue, "grade-dispute:answered");
+  const untested = answered && /<!-- result:untested -->/.test(lastBot.body || "");
+  if (!trigger && !untested) return null;
+  if (trigger && !answered && !C.commands(trigger.body).has("retest")) return null;   // a reply while the first re-test is still running
+  // The maintainer replied after the author without asking for a re-test: they're handling it.
+  if (trigger && after.some(c => C.isOwner(repo, c.user.login) && Date.parse(c.created_at) > Date.parse(trigger.created_at) && !C.commands(c.body).has("retest"))) return null;
+  const key = trigger ? trigger.id : `untested-${lastBot.id}`;
+  if (comments.some(c => C.isBotUser(c.user) && String(c.body || "").includes(REQUEUE_MARK(key)))) return null;
+  const r = await requeue({ issue, fetchImpl });
+  if (!r.queued.length && !r.notNeeded.length) {
+    if (r.later.length) await C.upsertStatus({ github, repo, n: issue.number, comments, body: `A new re-test of ${r.later.map(x => `\`${short(x.url)}\``).join(", ")} will be queued automatically after ${C.utc(r.later.map(x => x.at).filter(Boolean).sort().pop())} (one per endpoint every 24 hours).` }).catch(() => {});
+    return r.later.length ? "re-test waits for the 24-hour limit" : null;
+  }
+  await afterQueued({ github, repo, issue });
+  const who = trigger ? (trigger.user.login === author ? "after your reply" : "asked for by the maintainer") : "the last one couldn't run";
+  await github.rest.issues.createComment({ ...repo, issue_number: issue.number, body: `${requeueText(r, who)}\n\n${REQUEUE_MARK(key)}_This reply was generated automatically._` });
+  return `re-test queued (${who})`;
+}
+module.exports.requeue = requeue;
+module.exports.autoRetest = autoRetest;
+module.exports.onCommand = onCommand;
+
 module.exports.sweep = async ({ github, context, fetchImpl = fetch, now = Date.now() }) => {
   const repo = context.repo;
   // Disputes the bot couldn't read (no URL found): if the author has since edited the issue or posted the URL in a
@@ -308,11 +461,16 @@ module.exports.sweep = async ({ github, context, fetchImpl = fetch, now = Date.n
     if (issue.pull_request) continue;
     if (hasLabel(issue, "grade-dispute:answered")) {
       if (now - Date.parse(issue.created_at) <= 14 * 86400_000) {
-        try { const r = await correctUnpaid({ github, repo, issue, fetchImpl }); if (/^corrected/.test(r)) done.push(`#${issue.number}: ${r}`); }
+        try { const r = await correctUnpaid({ github, repo, issue, fetchImpl }); if (/^corrected/.test(r)) { done.push(`#${issue.number}: ${r}`); continue; } }
         catch (e) { done.push(`#${issue.number}: correction error ${e?.message || e}`); }
       }
+      try { const r = await autoRetest({ github, repo, issue, fetchImpl, now }); if (r) done.push(`#${issue.number}: ${r}`); }
+      catch (e) { done.push(`#${issue.number}: auto re-test error ${e?.message || e}`); }
       continue;
     }
+    // A /retest the author or maintainer asked for before the 24-hour limit allowed it: queued now if it does.
+    try { const r = await autoRetest({ github, repo, issue, fetchImpl, now }); if (r) { done.push(`#${issue.number}: ${r}`); continue; } }
+    catch (e) { done.push(`#${issue.number}: auto re-test error ${e?.message || e}`); }
     try { done.push(`#${issue.number}: ${await followUp({ github, repo, issue, fetchImpl, now })}`); }
     catch (e) { done.push(`#${issue.number}: error ${e?.message || e}`); }
   }
@@ -325,9 +483,13 @@ module.exports.gradesBefore = gradesBefore;
 // Nov 11 (#44): the author added the URL as a comment, heard nothing for minutes, and closed the issue.
 module.exports.onUpdate = async ({ github, context, fetchImpl = fetch }) => {
   const issue = context.payload.issue, repo = context.repo;
-  if (!issue || issue.pull_request || issue.state !== "open") return "skipped";
-  if (!/^grade dispute/i.test(issue.title || "") || hasLabel(issue, "grade-dispute")) return "not an unread dispute";
+  if (!issue || issue.pull_request) return "skipped";
   const c = context.payload.comment;
+  // Dec 20: /retest and /status, from the issue's author or the maintainer (quoted text and code are ignored).
+  if (c && C.kindOf(issue) === "dispute" && C.mayCommand(repo, issue, c.user) && C.commands(c.body).size)
+    return onCommand({ github, repo, issue, comment: c, fetchImpl });
+  if (issue.state !== "open") return "skipped";
+  if (!/^grade dispute/i.test(issue.title || "") || hasLabel(issue, "grade-dispute")) return "not an unread dispute";
   if (c && (!c.user || c.user.login !== (issue.user && issue.user.login))) return "comment from someone else";
   const p = await pendingNoUrl({ github, repo, issue });
   if (!p || !endpointsFrom(p.body, issue.title).length) return "nothing new";

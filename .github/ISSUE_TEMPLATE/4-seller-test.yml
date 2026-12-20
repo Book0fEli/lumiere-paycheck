@@ -1,12 +1,14 @@
-name: Seller-funded test (endpoints above $0.05)
-description: Verify your own endpoint when it costs more per call than our tester pays on its own. You fund a test at your own price; it's held for that test and the money goes back to your payout wallet.
+name: Seller-funded test (one endpoint)
+description: Get one of your endpoints paid-tested now, at its own price. The test pays your endpoint, so the money goes back to your payout wallet.
 title: "Seller test: <endpoint>"
 labels: ["seller-test"]
 body:
   - type: markdown
     attributes:
       value: |
-        Our tester pays endpoints up to $0.05 per call on its own. Above that, an endpoint stays **C (unconfirmed)** until a paid test confirms it delivers.
+        Our tester pays endpoints on its own up to a small price per call (the bot tells you the exact limit for your endpoint).
+        Above that, or if you don't want to wait, an endpoint stays **C (unconfirmed)** until a paid test confirms it delivers.
+        **Many endpoints on one host?** Use the "Test all my endpoints" form instead: one payment covers them all.
         Here's how a funded test works:
         1. When you submit, a bot replies with your endpoint's price and a payment link (x402, USDC on Base).
         2. You pay that price once, to our tester wallet. It's held for your test only.

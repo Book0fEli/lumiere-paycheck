@@ -1,0 +1,43 @@
+name: Test all my endpoints (one host)
+description: Get every endpoint on your host paid-tested with one payment. Each test pays your endpoint, so the money goes back to your payout wallet.
+title: "Bulk test: <host>"
+labels: ["bulk-test"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Here's how it works:
+        1. When you submit, a bot replies with a quote: which of your endpoints it covers, each at its own price, and one payment link (x402).
+           Endpoints our tester already pays on its own are left out, and so are pricey one-offs (like credit packs) unless you list them below.
+        2. You pay once, to our tester wallet. It's held for these tests only.
+        3. Our tester pays each endpoint its own price at a random time within a few hours, so the money lands back in your payout wallet.
+           Anything a test doesn't spend is returned to the wallet that paid.
+        4. The bot keeps a status comment updated, posts every result here, and closes the issue.
+
+        **Grades come only from what the tests find.** Before paying, make sure your x402 Bazaar listing shows the same prices your endpoints quote:
+        a listing that's still higher counts as a price mismatch, and those endpoints aren't paid-tested until they match.
+  - type: input
+    id: host
+    attributes:
+      label: Host
+      description: The host name your endpoints are on, without a path.
+      placeholder: api.example.com
+    validations:
+      required: true
+  - type: textarea
+    id: only
+    attributes:
+      label: Only these paths (optional)
+      description: Path prefixes to test, one per line or comma-separated (for example /api/v1/intelligence). Leave empty for all.
+  - type: textarea
+    id: skip
+    attributes:
+      label: Skip these paths (optional)
+      description: Path prefixes to leave out (for example /api/v1/credits).
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I understand the test results decide the grades, whether they pass or fail.
+          required: true

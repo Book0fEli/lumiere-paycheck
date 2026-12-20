@@ -1,0 +1,35 @@
+name: Whole-host test bot
+on:
+  issues:
+    types: [opened, edited]
+  issue_comment:
+    types: [created]
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+permissions:
+  issues: write
+  contents: read
+# One queue per issue, so issues opened seconds apart don't cancel each other's waiting runs.
+concurrency:
+  group: bulk-test-${{ github.event.issue.number || 'sweep' }}
+  cancel-in-progress: false
+jobs:
+  reply:
+    # Only this bot's issues (a seller test naming a whole host is turned into one), never the bot's own comments.
+    if: >-
+      github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
+      ((startsWith(github.event.issue.title, 'Bulk test') || contains(github.event.issue.labels.*.name, 'bulk-test')) &&
+       github.event.issue.pull_request == null &&
+       (github.event_name != 'issue_comment' || github.event.comment.user.type != 'Bot'))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const bot = require('./.github/scripts/bulk-test.js');
+            const result = context.eventName === 'issues' && context.payload.action === 'opened' ? await bot.onOpened({ github, context })
+              : context.eventName === 'issues' || context.eventName === 'issue_comment' ? await bot.onUpdate({ github, context })
+              : await bot.sweep({ github, context });
+            core.info(`bulk test: ${result}`);

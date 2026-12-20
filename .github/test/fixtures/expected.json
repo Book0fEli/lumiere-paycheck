@@ -1,0 +1,352 @@
+{
+ "1": {
+  "kind": null,
+  "handled": "none",
+  "result": ""
+ },
+ "2": {
+  "kind": "dispute",
+  "handled": "dispute",
+  "result": "dispute: queued"
+ },
+ "3": {
+  "kind": "dispute",
+  "handled": "dispute",
+  "result": "dispute: queued"
+ },
+ "4": {
+  "kind": null,
+  "handled": "none",
+  "result": ""
+ },
+ "5": {
+  "kind": "dispute",
+  "handled": "dispute",
+  "result": "dispute: queued"
+ },
+ "6": {
+  "kind": "dispute",
+  "handled": "dispute",
+  "result": "dispute: queued"
+ },
+ "7": {
+  "kind": "dispute",
+  "handled": "dispute",
+  "result": "dispute: queued"
+ },
+ "8": {
+  "kind": "dispute",
+  "handled": "dispute",
+  "result": "dispute: queued"
+ },
+ "9": {
+  "kind": "dispute",
+  "handled": "dispute",
+  "result": "dispute: queued"
+ },
+ "10": {
+  "kind": "dispute",
+  "handled": "dispute",
+  "result": "dispute: queued"
+ },
+ "11": {
+  "kind": "dispute",
+  "handled": "dispute",
+  "result": "dispute: queued"
+ },
+ "12": {
+  "kind": "dispute",
+  "handled": "dispute",
+  "result": "dispute: queued"
+ },
+ "13": {
+  "kind": "dispute",
+  "handled": "dispute",
+  "result": "dispute: queued"
+ },
+ "14": {
+  "kind": "dispute",
+  "handled": "dispute",
+  "result": "dispute: queued"
+ },
+ "15": {
+  "kind": "dispute",
+  "handled": "dispute",
+  "result": "dispute: queued"
+ },
+ "16": {
+  "kind": "seller-test",
+  "handled": "seller",
+  "result": "seller: instructions posted"
+ },
+ "17": {
+  "kind": "seller-test",
+  "handled": "seller",
+  "result": "seller: instructions posted"
+ },
+ "18": {
+  "kind": "seller-test",
+  "handled": "seller",
+  "result": "seller: instructions posted"
+ },
+ "20": {
+  "kind": null,
+  "handled": "triage",
+  "result": "triage: answered (dispute, 1 known host)"
+ },
+ "21": {
+  "kind": "dispute",
+  "handled": "dispute",
+  "result": "dispute: queued"
+ },
+ "22": {
+  "kind": "dispute",
+  "handled": "dispute",
+  "result": "dispute: queued"
+ },
+ "23": {
+  "kind": "seller-test",
+  "handled": "seller",
+  "result": "seller: instructions posted"
+ },
+ "24": {
+  "kind": "seller-test",
+  "handled": "seller",
+  "result": "seller: instructions posted"
+ },
+ "25": {
+  "kind": "seller-test",
+  "handled": "seller",
+  "result": "seller: instructions posted"
+ },
+ "26": {
+  "kind": "seller-test",
+  "handled": "seller",
+  "result": "seller: instructions posted"
+ },
+ "27": {
+  "kind": "seller-test",
+  "handled": "seller",
+  "result": "seller: instructions posted"
+ },
+ "33": {
+  "kind": "seller-test",
+  "handled": "seller",
+  "result": "seller: instructions posted"
+ },
+ "34": {
+  "kind": "seller-test",
+  "handled": "seller",
+  "result": "seller: instructions posted"
+ },
+ "35": {
+  "kind": "seller-test",
+  "handled": "seller",
+  "result": "seller: instructions posted"
+ },
+ "36": {
+  "kind": "seller-test",
+  "handled": "seller",
+  "result": "seller: instructions posted"
+ },
+ "37": {
+  "kind": "seller-test",
+  "handled": "seller",
+  "result": "seller: instructions posted"
+ },
+ "38": {
+  "kind": "seller-test",
+  "handled": "seller",
+  "result": "seller: instructions posted"
+ },
+ "39": {
+  "kind": "seller-test",
+  "handled": "seller",
+  "result": "seller: instructions posted"
+ },
+ "40": {
+  "kind": "seller-test",
+  "handled": "seller",
+  "result": "seller: instructions posted"
+ },
+ "41": {
+  "kind": "seller-test",
+  "handled": "seller",
+  "result": "seller: instructions posted"
+ },
+ "42": {
+  "kind": "seller-test",
+  "handled": "seller",
+  "result": "seller: instructions posted"
+ },
+ "43": {
+  "kind": "dispute",
+  "handled": "dispute",
+  "result": "dispute: queued"
+ },
+ "44": {
+  "kind": "dispute",
+  "handled": "dispute",
+  "result": "dispute: queued"
+ },
+ "45": {
+  "kind": "dispute",
+  "handled": "dispute",
+  "result": "dispute: queued"
+ },
+ "48": {
+  "kind": "dispute",
+  "handled": "dispute",
+  "result": "dispute: queued"
+ },
+ "49": {
+  "kind": "dispute",
+  "handled": "dispute",
+  "result": "dispute: queued"
+ },
+ "50": {
+  "kind": "dispute",
+  "handled": "dispute",
+  "result": "dispute: queued"
+ },
+ "51": {
+  "kind": "seller-test",
+  "handled": "seller",
+  "result": "seller: instructions posted"
+ },
+ "52": {
+  "kind": "seller-test",
+  "handled": "seller",
+  "result": "seller: instructions posted"
+ },
+ "53": {
+  "kind": "seller-test",
+  "handled": "seller",
+  "result": "seller: instructions posted"
+ },
+ "54": {
+  "kind": null,
+  "handled": "triage",
+  "result": "triage: answered (bulk, 1 known host)"
+ },
+ "55": {
+  "kind": "dispute",
+  "handled": "dispute",
+  "result": "dispute: queued"
+ },
+ "56": {
+  "kind": "dispute",
+  "handled": "dispute",
+  "result": "dispute: queued"
+ },
+ "57": {
+  "kind": "seller-test",
+  "handled": "seller",
+  "result": "seller: instructions posted"
+ },
+ "58": {
+  "kind": "seller-test",
+  "handled": "seller",
+  "result": "seller: instructions posted"
+ },
+ "59": {
+  "kind": "dispute",
+  "handled": "dispute",
+  "result": "dispute: queued"
+ },
+ "60": {
+  "kind": null,
+  "handled": "none",
+  "result": ""
+ },
+ "61": {
+  "kind": "dispute",
+  "handled": "dispute",
+  "result": "dispute: queued"
+ },
+ "62": {
+  "kind": "dispute",
+  "handled": "dispute",
+  "result": "dispute: queued"
+ },
+ "63": {
+  "kind": "seller-test",
+  "handled": "seller",
+  "result": "seller: instructions posted"
+ },
+ "64": {
+  "kind": "seller-test",
+  "handled": "seller",
+  "result": "seller: instructions posted"
+ },
+ "65": {
+  "kind": "seller-test",
+  "handled": "seller",
+  "result": "seller: instructions posted"
+ },
+ "67": {
+  "kind": "dispute",
+  "handled": "dispute",
+  "result": "dispute: queued"
+ },
+ "68": {
+  "kind": "dispute",
+  "handled": "dispute",
+  "result": "dispute: queued"
+ },
+ "69": {
+  "kind": "dispute",
+  "handled": "dispute",
+  "result": "dispute: queued"
+ },
+ "70": {
+  "kind": "dispute",
+  "handled": "dispute",
+  "result": "dispute: queued"
+ },
+ "71": {
+  "kind": "dispute",
+  "handled": "dispute",
+  "result": "dispute: queued"
+ },
+ "72": {
+  "kind": "dispute",
+  "handled": "dispute",
+  "result": "dispute: queued"
+ },
+ "73": {
+  "kind": "dispute",
+  "handled": "dispute",
+  "result": "dispute: queued"
+ },
+ "74": {
+  "kind": null,
+  "handled": "none",
+  "result": ""
+ },
+ "75": {
+  "kind": "dispute",
+  "handled": "dispute",
+  "result": "dispute: queued"
+ },
+ "76": {
+  "kind": "dispute",
+  "handled": "dispute",
+  "result": "dispute: queued"
+ },
+ "77": {
+  "kind": "dispute",
+  "handled": "dispute",
+  "result": "dispute: queued"
+ },
+ "78": {
+  "kind": "dispute",
+  "handled": "dispute",
+  "result": "dispute: queued"
+ },
+ "80": {
+  "kind": "dispute",
+  "handled": "dispute",
+  "result": "dispute: queued"
+ }
+}

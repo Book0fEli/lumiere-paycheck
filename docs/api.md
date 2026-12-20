@@ -437,9 +437,9 @@ Request a paid re-test of an endpoint's grade: `{ "url": "https://api.example.co
 
 Whether the latest re-test request for an endpoint has run: `request` (`requestedAt`, `doneAt`), `pending` (any paid re-test still waiting, including the confirm re-test after a first failure), `done`, `lastPaidTest` (`at`, `outcome`), and the current `grade`, `score`, `verdict` and `listingCapped`. When the free re-test is held by the weekly per-wallet limit on re-tests anyone can request, `blocked` says so and, if the endpoint can be funded, includes `fund` (`price`, `payUrl`). The dispute bot uses it to post the re-test result on the issue (grade before and after), to offer a funded test when the free one is held, and to close the issue when the grade is fixed.
 
-## Seller-funded tests (endpoints above $0.05)
+## Seller-funded tests
 
-Our tester pays up to $0.05 per call on its own. A pricier endpoint stays C (unconfirmed) until someone funds one paid test of it, normally its seller. The money goes in a circle: you pay us the endpoint's own price, our tester pays the endpoint that same price (back to its payout wallet), and the grade comes only from what the test finds. The endpoint page notes the test was seller-funded.
+Our tester pays up to $0.01 per call on its own, and up to $0.05 for endpoints agents look up through us or that real payments settle to (`GET /v1/bot-config` has the current numbers). A pricier endpoint stays C (unconfirmed) until someone funds one paid test of it, normally its seller. The money goes in a circle: you pay us the endpoint's own price, our tester pays the endpoint that same price (back to its payout wallet), and the grade comes only from what the test finds. The endpoint page notes the test was seller-funded.
 
 - `GET /v1/seller-test/quote?url=<endpoint>` · free: `{ eligible, price, payUrl }`, or `{ eligible: false, reason }` (not monitored, within the automatic budget, or already queued).
 - `POST /v1/seller-test?url=<endpoint>&issue=<n>` · x402, priced at the endpoint's current quote (USDC on Base): funds one test. Returns `201` with the test's `id` and `statusUrl`. Ineligible requests are refused before settlement and never charged.

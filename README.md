@@ -155,7 +155,7 @@ More in [`examples/`](examples): TypeScript, Python, curl, webhook and receipt v
 | `GET /v1/wallet-risk?address=` | $0.01 | Wallet risk before paying any wallet: OFAC sanctions, payout-wallet history, possible hijack |
 | `POST /v1/score/batch` | $0.01 | Score up to 100 endpoints in one call |
 | `POST /v1/watch` | $0.10 | 30 days of signed webhook alerts for one endpoint |
-| `POST /v1/seller-test` | The endpoint's price | Sellers: fund a paid re-test for an endpoint priced above $0.05 ([details](docs/api.md#seller-funded-tests-endpoints-above-005)) |
+| `POST /v1/seller-test` | The endpoint's price | Sellers: fund a paid test of one endpoint at its own price ([details](docs/api.md#seller-funded-tests)); `GET /v1/seller-test/bulk/quote?host=` for a whole host |
 | `GET /v1/plans` | Free | Plan catalog |
 | `POST /v1/plans/builder` · `/business` | $9 · $49 | Buy, renew, or upgrade a plan with USDC (x402). Card: [/subscribe](https://lumierepaycheck.org/subscribe) |
 | `POST /v1/authorize` | Plan | Authorize a payment with an agent key: allow / deny / review + signed receipt |
@@ -248,11 +248,11 @@ Every monitored endpoint has a public page and a badge that updates on its own:
 [![Lumière PayCheck](https://lumierepaycheck.org/badge?url=YOUR_ENDPOINT_URL_ENCODED)](https://lumierepaycheck.org/e?url=YOUR_ENDPOINT_URL_ENCODED)
 ```
 
-**Get a paid test.** Endpoints priced at $0.05 or less are paid-tested for free. Above that, fund a test at your own price from your endpoint's page: the payment goes back to your payout wallet and anything unspent is returned. No one can pay for a better grade. **Seller Pro** ($19 a month or $190 a year) shows who buys from you and how you compare: [lumierepaycheck.org/sellers/pro](https://lumierepaycheck.org/sellers/pro).
+**Get a paid test.** Our tester pays up to $0.01 per call on its own, and up to $0.05 for endpoints agents look up through us or that real payments settle to. Above that, or if you don't want to wait, fund a test at your own price from your endpoint's page, or [test all your endpoints at once](../../issues/new?template=5-bulk-test.yml): the payment goes back to your payout wallet and anything unspent is returned. No one can pay for a better grade. **Seller Pro** ($19 a month or $190 a year) shows who buys from you and how you compare: [lumierepaycheck.org/sellers/pro](https://lumierepaycheck.org/sellers/pro).
 
 **Declare your payout wallets** so a rotation is never mistaken for a hijack, and a hijack is caught on the first check: publish `{"payTo": ["0xYourWallet"]}` at `https://<your-host>/.well-known/paycheck.json` (or a DNS TXT record at `_paycheck.<your-host>`: `payto=0xYourWallet`), then `POST /v1/declaration` with your endpoint URL. [Details](docs/api.md#declaring-your-wallets-sellers).
 
-Think a grade is wrong? [Open a Grade dispute](../../issues/new/choose) with the endpoint URL. A bot replies within a minute with the endpoint's current score and failure log, and queues a paid re-test automatically. When the re-test has run, the bot posts the result (grade before and after) and closes the issue if the grade is fixed. Free re-tests cover endpoints priced at $0.05 or less; for pricier ones the bot posts a link to fund a test at the endpoint's own price. Rules and limits: [seller guide](https://lumierepaycheck.org/docs/sellers#5-if-you-think-a-grade-is-wrong).
+Think a grade is wrong? [Open a Grade dispute](../../issues/new/choose) with the endpoint URL. A bot replies within a minute with the endpoint's current score and failure log, and queues a paid re-test automatically. When the re-test has run, the bot posts the result (grade before and after) and closes the issue if the grade is fixed. If a free re-test can't cover an endpoint, the bot says why and posts a link to fund a test at the endpoint's own price. After a fix, comment `/retest` on the issue (one re-test per endpoint every 24 hours), or `/status` for a fresh check. Rules and limits: [seller guide](https://lumierepaycheck.org/docs/sellers#5-if-you-think-a-grade-is-wrong).
 
 ## Lumière Agents
 

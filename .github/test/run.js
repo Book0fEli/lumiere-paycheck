@@ -211,7 +211,7 @@ const newIssue = (n, title, body, extra = {}) => ({ number: n, title, body, stat
     const q = gh.log.find(x => x.op === "comment").body;
     ok(o.bulk === "quote posted" && !o.triage.startsWith("answered") && !/^queued|no url/.test(o.dispute), "only the whole-host bot answers", JSON.stringify(o));
     ok(/5 endpoints for \*\*\$0\.25\*\*/.test(q), "the credit pack is left out by default", q.slice(0, 200));
-    ok(/Left out by default\*\* \(1, at \$1 or more/.test(q) && /credits\/buy\/5/.test(q), "and named");
+    ok(/Left out by default\*\* \(1: they buy credits or subscriptions/.test(q) && /credits\/buy\/5/.test(q), "and named");
     ok(/Update your x402 Bazaar listing first/.test(q), "listing warning");
     ok(/POST https:\/\/lumierepaycheck\.org\/v1\/seller-test\/bulk\?quote=sbq_test&issue=95/.test(q), "payment link carries the issue number");
     ok(/1 tested automatically/.test(q) && /1 quotes our tester a different price/.test(q), "what's not in the quote, grouped");
@@ -224,6 +224,32 @@ const newIssue = (n, title, body, extra = {}) => ({ number: n, title, body, stat
     tests[95] = tests[95].map(t => ({ ...t, status: "done", outcome: "delivered" }));
     await sweepAll(gh, api, T);
     ok(gh.store.get(95).state === "closed" && gh.log.some(x => x.op === "comment" && /All 5 funded tests are finished/.test(x.body)), "results posted and closed");
+    // Blockchain IQ (Dec 21): pricey reports are included (only purchase routes are left out by default), and what doesn't
+    // fit under the per-quote limit gets its own quote once the first is paid.
+    {
+      let T2 = Date.now();
+      const BH = "www.blockchainiq.co", bb = `https://${BH}/api/x402/v1`;
+      const bItems = [{ url: `${bb}/analyst-pack`, price: "$2.00" }, { url: `${bb}/brief-pro`, price: "$0.50" }, { url: `${bb}/cardano/files/certificates`, price: "$19.00" }];
+      const btests = {};
+      const bulkMap = { [BH]: { items: bItems, excluded: [{ url: `${bb}/cardano/bundle`, reason: "over the $25 limit for one bulk test: fund the rest in another one" }] } };
+      const bapi = fakeApi({}, { clock: () => T2, sellerTests: btests, sellers: { [BH]: { total: 39, counts: { proceed: 23, caution: 16 } } }, bulk: bulkMap });
+      const bgh = fakeGitHub({ issues: [newIssue(96, `Bulk test: ${BH}`, `### Host\n\n${BH}`, { labels: [{ name: "bulk-test" }] })] }); bgh.clock = () => T2;
+      await opened(bgh, { ...bgh.store.get(96), comments: undefined }, bapi);
+      const bq = bgh.log.find(x => x.op === "comment").body;
+      ok(/3 endpoints for \*\*\$21\.50\*\*/.test(bq) && !/Left out by default/.test(bq), "a $2 pack and a $19 file are included", bq.slice(0, 160));
+      ok(/1 more endpoint didn't fit in one payment/.test(bq), "says one more didn't fit, and that its quote follows");
+      btests[96] = bItems.map(i => ({ url: i.url, status: "queued", amount: i.price, page: "p", gradeBefore: "C" }));
+      bulkMap[BH] = { items: [{ url: `${bb}/cardano/bundle`, price: "$129.00" }], excluded: bItems.map(i => ({ url: i.url, reason: "already_funded: queued" })) };
+      await sweepAll(bgh, bapi, T2);
+      const posts = bgh.log.filter(x => x.op === "comment").map(x => x.body);
+      ok(posts.some(b => /Funding received\*\* \(\$21\.50 for 3 endpoints/.test(b)) && posts.some(b => /Here's the quote for the rest/.test(b) && /1 endpoint for \*\*\$129\.00\*\*/.test(b)), "after the first payment, the rest gets its own quote", posts.slice(-2).join("\n---\n").slice(0, 400));
+      btests[96] = btests[96].concat([{ url: `${bb}/cardano/bundle`, status: "queued", amount: "$129.00", page: "p", gradeBefore: "C" }]);
+      await sweepAll(bgh, bapi, T2); await sweepAll(bgh, bapi, T2);
+      ok(bgh.log.filter(x => x.op === "comment" && /Funding received\*\* \(\$129\.00 for 1 more endpoint/.test(x.body)).length === 1, "the second payment is noticed once");
+      btests[96] = btests[96].map(t => ({ ...t, status: "done", outcome: "delivered" }));
+      await sweepAll(bgh, bapi, T2);
+      ok(bgh.log.some(x => x.op === "comment" && /All 4 funded tests are finished/.test(x.body)) && bgh.store.get(96).state === "closed", "results for both payments, then closed");
+    }
     // A seller test naming only a host becomes a whole-host test.
     const gh2 = fakeGitHub({ issues: [newIssue(37, `Seller test: ${H}`, `### Endpoint URL\n\nhttps://${H}`, { labels: [{ name: "seller-test" }] })] });
     const api2 = fakeApi({ [`https://${H}`]: { monitored: false } }, { sellers: { [H]: { total: 96, counts: { caution: 92 } } }, bulk: { [H]: { items } } });

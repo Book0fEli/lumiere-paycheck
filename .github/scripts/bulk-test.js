@@ -7,7 +7,10 @@
 // Labels: bulk-test -> bulk-test:funded -> bulk-test:done (closed) | bulk-test:refund
 const C = require("./common.js");
 const { API, hasLabel, short } = C;
-const EXPENSIVE_USD = 1;     // routes at $1 or more per call (credit packs, big reports) are left out unless picked
+// Routes that sell future calls rather than return an answer (credit packs, subscriptions, top-ups) are left out unless
+// picked. Dec 21: this used to be "anything at $1 or more", which left out exactly what a seller of pricey reports
+// (Blockchain IQ: a $2 pack, a $129 bundle) needed tested.
+const PURCHASE_PATH = /\/(credits?|buy|top-?up|subscribe|subscriptions?|purchase|checkout|recharge|deposit)(\/|$)/i;
 
 const isBulk = (issue) => C.kindOf(issue) === "bulk";
 const field = (body, label) => {
@@ -45,7 +48,7 @@ async function quote(fetchImpl, host, picks) {
   let autoSkipped = [];
   // Nothing picked: leave out the pricey one-offs (credit packs and the like) so the default quote is the data routes.
   if (q.status === 200 && !picks.only.length && !picks.skip.length) {
-    const pricey = (q.body.items || []).filter(i => usd(i.price) >= EXPENSIVE_USD);
+    const pricey = (q.body.items || []).filter(i => { try { return PURCHASE_PATH.test(new URL(i.url).pathname); } catch { return false; } });
     if (pricey.length && pricey.length < (q.body.items || []).length) {
       const q2 = await getJson(fetchImpl, qs({ only: [], skip: pricey.map(i => i.url) }));
       if (q2.status === 200) { q = q2; autoSkipped = pricey; }
@@ -73,8 +76,10 @@ function quoteComment(host, q, n, cfg, counts) {
     `This quote is held until ${C.utc(b.expiresAt)} (an hour). After that, comment \`/status\` and I'll post a fresh one.`,
     "",
   );
-  if (q.autoSkipped.length) lines.push(`**Left out by default** (${q.autoSkipped.length}, at $${EXPENSIVE_USD} or more per call): ${q.autoSkipped.slice(0, 8).map(i => `\`${short(i.url)}\` (${i.price})`).join(", ")}${q.autoSkipped.length > 8 ? ", …" : ""}. To include them, edit the issue and list their paths under **Only these paths**.`, "");
+  if (q.autoSkipped.length) lines.push(`**Left out by default** (${q.autoSkipped.length}: they buy credits or subscriptions rather than return an answer): ${q.autoSkipped.slice(0, 8).map(i => `\`${short(i.url)}\` (${i.price})`).join(", ")}${q.autoSkipped.length > 8 ? ", …" : ""}. To include them, edit the issue and list their paths under **Only these paths**.`, "");
   const ex = b.excluded || [];
+  const over = ex.filter(e => /^over the/.test(e.reason));
+  if (over.length) lines.push(`**${over.length} more endpoint${over.length === 1 ? "" : "s"} didn't fit in one payment** (one quote covers up to its limit). Once this one is paid, I'll post a quote for the rest here automatically.`, "<!-- bulk-rest -->", "");
   if (ex.length) {
     const groups = {};
     for (const e of ex) (groups[reasonGroup(e.reason)] = groups[reasonGroup(e.reason)] || []).push(e.url);
@@ -105,7 +110,7 @@ exports.onOpened = async ({ github, context, fetchImpl = fetch }) => {
   return postQuote({ github, repo, issue, host, fetchImpl });
 };
 
-async function postQuote({ github, repo, issue, host, fetchImpl }) {
+async function postQuote({ github, repo, issue, host, fetchImpl, part = false }) {
   const n = issue.number, say = (body) => github.rest.issues.createComment({ ...repo, issue_number: n, body });
   const cfg = await C.config(fetchImpl);
   let q, counts = null;
@@ -116,7 +121,7 @@ async function postQuote({ github, repo, issue, host, fetchImpl }) {
     await say(`Thanks! A funded test of **${host}** isn't available right now:\n\n> ${why}\n\n${q.status === 404 ? "" : "If you change something (for example the paths you picked), edit the issue or comment `/status` and I'll check again.\n\n"}_This reply was generated automatically._`);
     return `not available: ${q.body.error || q.status}`;
   }
-  await say(quoteComment(host, q, n, cfg, counts));
+  await say((part ? "**Here's the quote for the rest.** Paying it is optional; the tests you've already funded run either way.\n\n" : "") + quoteComment(host, q, n, cfg, counts));
   return "quote posted";
 }
 
@@ -188,11 +193,22 @@ exports.sweep = async ({ github, context, fetchImpl = fetch, now = Date.now() })
         }
         continue;
       }
-      if (!hasLabel(issue, "bulk-test:funded")) {
-        const amount = tests.reduce((a, t) => a + usd(t.amount), 0);
-        await github.rest.issues.createComment({ ...repo, issue_number: n, body: `💰 **Funding received** ($${amount.toFixed(2)} for ${tests.length} endpoint${tests.length === 1 ? "" : "s"}${tests[0].fundTx ? `, tx [\`${String(tests[0].fundTx).slice(0, 10)}…\`](https://basescan.org/tx/${tests[0].fundTx})` : ""}). The tests run at random times over the next few hours. I'll keep a status comment here and post the results when they're all done.` });
+      // Funding (the first payment, or a later one for the rest): say so once per payment, then post the next quote
+      // when the last quote said some endpoints didn't fit.
+      const comments = await C.listComments(github, repo, n);
+      const counted = Math.max(0, ...comments.filter(c => C.isBotUser(c.user)).map(c => Number((/<!-- funded-count:(\d+) -->/.exec(c.body || "") || [])[1] || 0)));
+      if (tests.length > counted || !hasLabel(issue, "bulk-test:funded")) {
+        const fresh = tests.slice(counted);
+        const amount = fresh.reduce((a, t) => a + usd(t.amount), 0);
+        const tx = fresh[0] && fresh[0].fundTx;
+        await github.rest.issues.createComment({ ...repo, issue_number: n, body: `💰 **Funding received** ($${amount.toFixed(2)} for ${fresh.length} ${counted ? "more " : ""}endpoint${fresh.length === 1 ? "" : "s"}${tx ? `, tx [\`${String(tx).slice(0, 10)}…\`](https://basescan.org/tx/${tx})` : ""}). The tests run at random times over the next few hours. I'll keep a status comment here and post the results when they're all done.\n<!-- funded-count:${tests.length} -->` });
         await github.rest.issues.addLabels({ ...repo, issue_number: n, labels: ["bulk-test:funded"] }).catch(() => {});
-        done.push(`#${n}: funded`); continue;
+        const lastQuote = comments.filter(c => C.isBotUser(c.user) && /\*\*To pay\*\*/.test(c.body || "")).pop();
+        if (lastQuote && /<!-- bulk-rest -->/.test(lastQuote.body || "")) {
+          const host = hostFrom(issue.body, issue.title);
+          if (host) await postQuote({ github, repo, issue, host, fetchImpl, part: true });
+        }
+        done.push(`#${n}: funded (${fresh.length})`); continue;
       }
       const refundDue = tests.filter(t => t.status === "refund_due");
       if (refundDue.length && !hasLabel(issue, "bulk-test:refund")) {

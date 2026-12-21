@@ -8,7 +8,8 @@ body:
       value: |
         Here's how it works:
         1. When you submit, a bot replies with a quote: which of your endpoints it covers, each at its own price, and one payment link (x402).
-           Endpoints our tester already pays on its own are left out, and so are pricey one-offs (like credit packs) unless you list them below.
+           Endpoints our tester already pays on its own are left out, and so are routes that buy credits or subscriptions unless you list them below.
+           If everything doesn't fit in one payment, the bot posts a quote for the rest once the first is paid.
         2. You pay once, to our tester wallet. It's held for these tests only.
         3. Our tester pays each endpoint its own price at a random time within a few hours, so the money lands back in your payout wallet.
            Anything a test doesn't spend is returned to the wallet that paid.

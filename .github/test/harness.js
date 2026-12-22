@@ -57,7 +57,7 @@ function fakeApi(state = {}, opts = {}) {
         e.request = { requestedAt: new Date(now()).toISOString(), doneAt: null }; e.pending = true;
         return res(200, { ...base, queued: true, paused: !!e.networkPaused, nextRetestAt: new Date(now() + 24 * 3600_000).toISOString() });
       }
-      return res(200, { ...base, request: e.request || null, pending: !!e.pending, lastPaidTest: e.lastPaidTest || null, done: !!(e.request && e.request.doneAt) && !e.pending, ...(e.blocked ? { blocked: e.blocked } : {}), nextRetestAt: next, listingCapped: false });
+      return res(200, { ...base, request: e.request || null, pending: !!e.pending, lastPaidTest: e.lastPaidTest || null, ...(e.lastSkip ? { lastSkip: e.lastSkip } : {}), ...(e.hold ? { hold: e.hold } : {}), done: !!(e.request && e.request.doneAt) && !e.pending, ...(e.blocked ? { blocked: e.blocked } : {}), nextRetestAt: next, listingCapped: false });
     }
     if (p === "/v1/seller-test/quote") {
       const target = url.searchParams.get("url"); const e = ep(target);

@@ -271,8 +271,39 @@ const newIssue = (n, title, body, extra = {}) => ({ number: n, title, body, stat
     ok(/^answered \(dispute/.test(o2.triage) && /template=1-grade-dispute\.yml/.test(gh2.log.find(x => x.op === "comment").body), "#7 gets the dispute form", o2.triage);
     const gh3 = fakeGitHub({ issues: [newIssue(60, "Idea — a post-payment reconciliation layer next to PayCheck", "What if we reconciled payments after the fact?")] });
     ok((await opened(gh3, { ...gh3.store.get(60), comments: undefined }, fakeApi())).triage === "not about an endpoint", "ideas and discussions are left alone");
+    // #83 (Dec 21): a monitored seller pitching a paid data product to us mentions uptime, but it isn't a dispute.
+    const pitch = "Hi, AgentIndex here (x402.agentindex.world, ~150 paid x402 routes on Base). Your bot checks our catalog about 1,600 times a day. We now offer a **Ping Pass**: for **$0.0002 per route** (or $0.01 for the whole catalog), you get a status receipt with 30-day probe uptime, real paid-delivery success rate. Docs: https://x402.agentindex.world/ping-pass";
+    const gh5 = fakeGitHub({ issues: [newIssue(83, "Ping Pass: signed uptime + paid-delivery receipts for the routes you probe", pitch)] });
+    ok((await opened(gh5, { ...gh5.store.get(83), comments: undefined }, fakeApi({}, { sellers: { "x402.agentindex.world": { total: 137, counts: { proceed: 107, caution: 30 } } } }))).triage === "not about an endpoint", "#83: a seller's sales pitch is left for the maintainer");
     const gh4 = fakeGitHub({ issues: [newIssue(99, "re-test api.example.com please", "grade is wrong", { user: user(OWNER) })] });
     ok((await opened(gh4, { ...gh4.store.get(99), comments: undefined }, fakeApi())).triage === "maintainer or bot", "the maintainer's own issues are left alone");
+  }
+
+  section("#75: a re-test skipped for a price mismatch, then delivered while the grade is on hold");
+  {
+    let T = Date.now();
+    const L = "https://solpulsedata.duckdns.org/v1/levels";
+    const api = fakeApi({ [L]: { grade: "D", score: 59 } }, { clock: () => T });
+    const gh = fakeGitHub({ issues: [newIssue(75, "Grade dispute: solpulsedata.duckdns.org", `### Endpoint URL\n\n${L}`)] }); gh.clock = () => T;
+    await opened(gh, { ...gh.store.get(75), comments: undefined }, api);
+    api.state[L].lastSkip = { at: new Date(T).toISOString(), reason: { code: "tester_price", text: "It quoted our tester $0.002 while its x402 Bazaar listing shows $0.01, so we didn't pay. We only pay the price every buyer pays: make the listing and the 402 quote match and the next try runs." } };
+    T += 30 * 60_000;
+    await sweepAll(gh, api, T);
+    const st = gh.log.filter(x => (x.op === "comment" || x.op === "edit") && x.body.includes(C.STATUS_MARK)).pop();
+    ok(st && /the last try was skipped/.test(st.body) && /listing shows \$0\.01/.test(st.body) && /tried again daily/.test(st.body), "a skipped try is explained in the status right away", st && st.body);
+    T += 24 * 3600_000;
+    const until = new Date(T + 6 * 86400_000).toISOString();
+    Object.assign(api.state[L], { pending: false, lastSkip: undefined, request: { ...api.state[L].request, doneAt: new Date(T).toISOString() }, lastPaidTest: { at: new Date(T).toISOString(), outcome: "delivered" },
+      hold: { until, reason: "tester_price", text: `It quoted our tester a different price than its x402 Bazaar listing on repeated checks. The quotes match now, and the grade stays at D until ${until.slice(0, 10)}.` } });
+    await sweepAll(gh, api, T);
+    const res = gh.log.filter(x => x.op === "comment").pop().body;
+    ok(/The re-test delivered\.\*\* The grade is on hold until/.test(res) && /stays at D until/.test(res) && !/maintainer/.test(res), "the result explains the hold, without 'the maintainer will look'", res.slice(0, 300));
+    ok(gh.store.get(75).state === "closed", "and closes the issue (nothing left for the seller to do)");
+  }
+  section("Result wording: re-tests are automatic now");
+  {
+    const src = require("fs").readFileSync(require("path").join(__dirname, "../scripts/grade-dispute.js"), "utf8");
+    ok(!/maintainer will queue/.test(src), "no reply says the maintainer will queue a re-test");
   }
 
   section("Bot health");

@@ -159,7 +159,7 @@ const OUR_PAYMENT_LINE = "Our test payment didn't go through, so nothing was tes
 const rejectedLine = (rows) => {
   const said = rows.map(x => x.j.lastPaidTest && x.j.lastPaidTest.sellerSaid).filter(Boolean);
   const at = rows.map(x => x.j.lastPaidTest && x.j.lastPaidTest.at).filter(Boolean).sort()[0];
-  return `Our tester sent a signed payment${at ? ` at ${at.slice(0, 19).replace("T", " ")} UTC` : ""}, and your server answered 402 again without taking it${said.length ? ` (it said: "${said[0]}")` : ""}. Nothing was charged, and it never counts against the grade. Your server or facilitator logs for that time should show the real reason (for example a verification error, or an amount, token or \`payTo\` mismatch). Reply here once it's fixed and the maintainer will queue another re-test.`;
+  return `Our tester sent a signed payment${at ? ` at ${at.slice(0, 19).replace("T", " ")} UTC` : ""}, and your server answered 402 again without taking it${said.length ? ` (it said: "${said[0]}")` : ""}. Nothing was charged, and it never counts against the grade. Your server or facilitator logs for that time should show the real reason (for example a verification error, or an amount, token or \`payTo\` mismatch). Once it's fixed, reply here (or comment \`/retest\`) and I'll queue another re-test as soon as the 24-hour limit allows.`;
 };
 
 // Grades from the bot's first reply: rows like "| [host/path](...) | **B** | 85 |" (or the older one-endpoint table).
@@ -245,8 +245,11 @@ async function followUp({ github, repo, issue, fetchImpl, now }) {
     // Dec 20: a re-test still waiting after 3 hours gets one status comment (edited in place, not a new reply each time)
     // that says what it's waiting for, so nobody has to ask.
     const oldest = pendingRows.map(x => x.j.request && x.j.request.requestedAt).filter(Boolean).sort()[0];
-    if (oldest && !blocked.length && now - Date.parse(oldest) > 3 * 3600_000) {      // held ones were already explained
-      const why = pendingRows.some(x => x.j.networkPaused) ? `paid tests on ${C.networkName((pendingRows.find(x => x.j.networkPaused) || {}).j.network)} are paused right now; it runs as soon as they resume`
+    // A skipped try is said right away (its request is re-queued daily, so its age never reaches 3 hours).
+    if (oldest && !blocked.length && (pendingRows.some(x => x.j.lastSkip) || now - Date.parse(oldest) > 3 * 3600_000)) {      // held ones were already explained
+      const skipped = pendingRows.filter(x => x.j.lastSkip);
+      const why = skipped.length ? `the last try was skipped (${C.utc(skipped[0].j.lastSkip.at)}): ${skipped[0].j.lastSkip.reason.text.replace(/^./, c => c.toLowerCase())} It's tried again daily`
+        : pendingRows.some(x => x.j.networkPaused) ? `paid tests on ${C.networkName((pendingRows.find(x => x.j.networkPaused) || {}).j.network)} are paused right now; it runs as soon as they resume`
         : "the queue shares a daily test budget, so on busy days a re-test can wait until the next day";
       await C.upsertStatus({ github, repo, n, body: [
         `Waiting for the paid re-test of ${pendingRows.map(x => `\`${short(x.url)}\``).join(", ")} (asked for at ${C.utc(oldest)}).`, "",
@@ -261,11 +264,15 @@ async function followUp({ github, repo, issue, fetchImpl, now }) {
 
   const delivered = rows.every(x => x.outcome === "delivered");
   const fixed = delivered && rows.every(x => x.j.grade === "A" || (x.before && ORDER[x.j.grade] > (ORDER[x.before.grade] || 0)));
+  // Dec 22 (#75): a grade held after a price mismatch (D for 7 days after the quotes match) is explained with its date,
+  // and the issue closes: nothing is left for the seller to do, and the grade rises on its own.
+  const held = delivered && !fixed && rows.filter(x => x.j.hold).length === rows.filter(x => !(x.j.grade === "A" || (x.before && ORDER[x.j.grade] > (ORDER[x.before.grade] || 0)))).length && rows.some(x => x.j.hold);
   const one = rows.length === 1;
   const lines = [
     fixed ? `✅ **The re-test is done${one ? "" : " for every endpoint"} and the grade has been updated.**`
       : delivered && rows.some(x => x.j.listingCapped) ? "The re-test delivered, but the response still doesn't match the example in the listing, so the grade stays capped at B. The endpoint page shows which fields differ."
-      : delivered ? "The re-test delivered, but the grade didn't change. The maintainer will take a look."
+      : held ? `✅ **The re-test delivered.** The grade is on hold until ${[...new Set(rows.filter(x => x.j.hold).map(x => x.j.hold.until.slice(0, 10)))].join(" / ")}, then it moves up on its own.`
+      : delivered ? "The re-test delivered, but the grade didn't change. I've left this open for the maintainer to look at."
       : `The re-test is done. Here's what it found:`,
     "",
     "| Endpoint | Grade before | Grade now | Score | Verdict | Re-test |",
@@ -273,6 +280,7 @@ async function followUp({ github, repo, issue, fetchImpl, now }) {
     ...rows.map(({ url, j, outcome, before, rejected }) => `| [${short(url)}](${j.page}) | ${before ? before.grade : "—"} | **${j.grade}** | ${j.score ?? "—"} | ${j.verdict ?? "—"} | ${outcome ? (OUTCOME[outcome] || outcome) : rejected ? "payment turned down by your server (not counted)" : "couldn't run (not counted)"} |`),
     "",
   ];
+  if (held) for (const { url, j } of rows.filter(x => x.j.hold)) lines.push(`${one ? "" : `\`${short(url)}\`: `}${j.hold.text}`, "");
   if (fixed && rows.some(x => x.j.listingCapped)) lines.push("It's capped at B because the response doesn't match the example in the listing. The endpoint page shows which fields differ.", "");
   if (rows.some(x => x.ours)) lines.push(OUR_PAYMENT_LINE, "");
   if (rows.some(x => x.rejected)) lines.push(rejectedLine(rows.filter(x => x.rejected)), "");
@@ -280,6 +288,7 @@ async function followUp({ github, repo, issue, fetchImpl, now }) {
   const cfg = await C.config(fetchImpl);
   lines.push(`**Evidence:** ${rows.map(({ url, j }) => `${one ? "" : `\`${short(url)}\`: `}${C.evidence(cfg, url, j)}`).join("; ")}.`, "");
   lines.push(fixed ? "Closing this out. If anything looks off again, open a new dispute anytime."
+                   : held ? "Nothing else is needed from you, so I'm closing this. If anything looks off after that date, open a new dispute anytime."
                    : rows.every(x => !x.outcome) && !rows.some(x => x.rejected) ? "Nothing was tested, so there's nothing for you to fix. Another re-test is queued automatically when the 24-hour limit allows."
                    : "Once you've fixed something on your side, reply here (or comment `/retest`) and I'll queue another re-test as soon as the 24-hour limit allows.",
              "", "_This reply was generated automatically._");
@@ -287,8 +296,8 @@ async function followUp({ github, repo, issue, fetchImpl, now }) {
   lines.push(untested ? "<!-- result:untested -->" : "<!-- result:tested -->");
   await github.rest.issues.createComment({ ...repo, issue_number: n, body: lines.join("\n") });
   await github.rest.issues.addLabels({ ...repo, issue_number: n, labels: ["grade-dispute:answered"] }).catch(() => {});
-  if (fixed) await github.rest.issues.update({ ...repo, issue_number: n, state: "closed", state_reason: "completed" });
-  return fixed ? "answered and closed" : "answered";
+  if (fixed || held) await github.rest.issues.update({ ...repo, issue_number: n, state: "closed", state_reason: "completed" });
+  return fixed ? "answered and closed" : held ? "answered (grade on hold) and closed" : "answered";
 }
 
 // Dec 9: disputes already answered with a "payment_failed" result (our payment never went through, so nothing was
@@ -316,7 +325,7 @@ async function correctUnpaid({ github, repo, issue, fetchImpl }) {
   const lines = [
     `**Correction:** the re-test above never reached your endpoint${urls.length > 1 ? "s" : ""}. ${OUR_PAYMENT_LINE} Our re-test queue should have waited while paid tests were paused, and that's fixed now.`,
     "",
-    requeued ? "The re-test is queued again and runs when paid tests resume. The result will be posted here." : "The maintainer will queue the re-test again.",
+    requeued ? "The re-test is queued again and runs when paid tests resume. The result will be posted here." : "Another re-test is queued automatically as soon as the 24-hour limit allows.",
     "",
     "If you'd like a result sooner, you can still fund a test of your own endpoint with the link in the first reply. Our tester pays your endpoint with it, so the money goes back to your payout wallet.",
     "",

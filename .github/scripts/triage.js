@@ -22,6 +22,9 @@ function endpointsIn(text) {
 // What they're asking for, from the words they used.
 function intentOf(text) {
   const t = String(text || "").toLowerCase();
+  // Dec 21 (#83): an offer or a pitch to us ("we now offer", "pricing", "per route") isn't a seller asking for a test or a
+  // re-test, even when it mentions uptime; the maintainer answers those.
+  if (/\bwe (now )?offer\b|\bour (product|service|api|pass|plan)\b|\bpartnership\b|\bsponsor|\bfor \$[0-9.]+ (per|a|for)\b|\bper route\b|\bpricing\b|\bdiscount\b|\bwe'?d (love|like) to (offer|partner|work)/.test(t)) return null;
   if (/\b(all|every|whole|entire)\b[^.\n]{0,40}\b(endpoints?|routes?)\b|\brotation\b|\bbulk\b|\binclude\b[^.\n]{0,40}\b(endpoints?|routes?)\b/.test(t)) return "bulk";
   if (/\bre-?test|retry the test|\bgrade[sd]?\b|paid (?:verification|tests?) (?:stopped|never ran)|\bdispute|\bscore\b|\bverdict\b|\buptime\b|\bwrong\b|\bincorrect|\bunfair|downgrad|marked (as )?(down|caution|avoid)/.test(t)) return "dispute";
   if (/fund(ed)? (a )?test|paid test|verify (my|our) endpoint|seller test/.test(t)) return "seller-test";

@@ -1,6 +1,6 @@
 # Privacy policy
 
-Lumière PayCheck (lumierepaycheck.org) is operated by **Lumière LLC**, a Connecticut limited liability company. This policy explains what personal information we collect, why, how long we keep it, and who else handles it. Questions: **hello@lumierepaycheck.org**.
+Lumière PayCheck (lumierepaycheck.org) is operated by **Lumière L.L.C.**, a Connecticut limited liability company. This policy explains what personal information we collect, why, how long we keep it, and who else handles it. Questions: **hello@lumierepaycheck.org**.
 
 Last updated: September 30, 2026 (free API keys and the weekly digest added).
 
@@ -57,7 +57,7 @@ We use these service providers, only for the purposes listed:
 - **Blockchain data providers** (a public Base node and a Solana provider such as Helius): we ask them about public wallets and transactions, never about you.
 - **GitHub** (code hosting, and the public repository's issues and discussions if you use them).
 
-Our fonts are hosted on our own server, so loading our pages doesn't contact any third party. We may disclose information if required by law or to protect the service and its users. If Lumière LLC is ever sold or merged, this information may transfer with the business under the same protections.
+Our fonts are hosted on our own server, so loading our pages doesn't contact any third party. We may disclose information if required by law or to protect the service and its users. If Lumière L.L.C. is ever sold or merged, this information may transfer with the business under the same protections.
 
 ## How long we keep it
 
@@ -92,4 +92,4 @@ If we change this policy, we'll update the date above, and for significant chang
 
 ## Contact
 
-Lumière LLC · Connecticut, USA · hello@lumierepaycheck.org
+Lumière L.L.C. · Connecticut, USA · hello@lumierepaycheck.org

@@ -282,11 +282,11 @@ Most small businesses aren't short on work; they're short on follow-up. Lumière
 
 **Pricing:** one agent $200/month + $750 setup; each extra agent $100/month + $400 setup; all six $500/month + $2,000 setup. Cancel any time. [Guides](https://agents.lumierepaycheck.org/docs) · [Get started](https://agents.lumierepaycheck.org/start)
 
-Lumière Agents is a separate, hosted product from Lumière LLC; its code isn't in this repository. Its public repo, with the API and webhook reference, code examples and screenshots, is [Book0fEli/agents-lumiere](https://github.com/Book0fEli/agents-lumiere).
+Lumière Agents is a separate, hosted product from Lumière L.L.C.; its code isn't in this repository. Its public repo, with the API and webhook reference, code examples and screenshots, is [Book0fEli/agents-lumiere](https://github.com/Book0fEli/agents-lumiere).
 
 ## Independence
 
-Lumière PayCheck is an independent project operated by **Lumière LLC** (Connecticut, USA). It is not affiliated with Coinbase, the x402 Foundation, the Bazaar, or any seller. Scores are automated assessments, not guarantees, endorsements, or financial advice.
+Lumière PayCheck is an independent project operated by **Lumière L.L.C.** (Connecticut, USA). It is not affiliated with Coinbase, the x402 Foundation, the Bazaar, or any seller. Scores are automated assessments, not guarantees, endorsements, or financial advice.
 
 ## Feedback
 
@@ -314,4 +314,4 @@ How keys, payments, and data are protected, including current limitations: [SECU
 
 The documentation, example code and packages in this repository are [MIT licensed](LICENSE). The Lumière PayCheck hosted service and its source code are not part of this repository and are not covered by this license.
 
-"Lumière PayCheck", "Lumière" and the Lumière PayCheck logo are trademarks of Lumière LLC. The MIT license covers the code, not the names or logo: forks are welcome, but please give them a different name.
+"Lumière PayCheck", "Lumière" and the Lumière PayCheck logo are trademarks of Lumière L.L.C.. The MIT license covers the code, not the names or logo: forks are welcome, but please give them a different name.

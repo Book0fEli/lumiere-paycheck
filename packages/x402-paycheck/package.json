@@ -44,7 +44,7 @@
   "bugs": {
     "url": "https://github.com/Book0fEli/lumiere-paycheck/issues"
   },
-  "author": "Lumière LLC <hello@lumierepaycheck.org>",
+  "author": "Lumière L.L.C. <hello@lumierepaycheck.org>",
   "license": "MIT",
   "engines": {
     "node": ">=18"

@@ -179,4 +179,4 @@ await reportOutcome({ url, response: res, answers: { matchedListing: "yes", data
 - MCP server: `https://lumierepaycheck.org/mcp`
 - Questions: hello@lumierepaycheck.org
 
-Lumière PayCheck is operated by Lumière LLC. Scores are automated assessments, not guarantees or financial advice.
+Lumière PayCheck is operated by Lumière L.L.C.. Scores are automated assessments, not guarantees or financial advice.

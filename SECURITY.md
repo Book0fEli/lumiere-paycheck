@@ -2,7 +2,7 @@
 
 Lumière PayCheck decides whether an AI agent's payment should happen. It never holds, routes, or escrows anyone's money, and it keeps as little data as the service needs. This page describes how the service actually works today, including its current limitations.
 
-Operated by Lumière LLC (Connecticut, USA). Contact: hello@lumierepaycheck.org.
+Operated by Lumière L.L.C. (Connecticut, USA). Contact: hello@lumierepaycheck.org.
 
 ## What we store
 

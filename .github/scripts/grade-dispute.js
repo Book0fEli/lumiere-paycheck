@@ -420,7 +420,10 @@ async function onCommand({ github, repo, issue, comment, fetchImpl }) {
 async function autoRetest({ github, repo, issue, fetchImpl, now }) {
   if (now - Date.parse(issue.created_at) > 30 * 86400_000) return null;
   const comments = await C.listComments(github, repo, issue.number);
-  const bot = comments.filter(c => C.isBotUser(c.user) && !C.isStatus(c));
+  // Dec 26 (#71): measure from our last *result* (or first reply), not from any bot comment. Our "too soon, I'll queue it
+  // after <time>" answer to a /retest is a bot comment too, and counting it hid the author's /retest from this sweep, so
+  // the promised re-test never got queued.
+  const bot = comments.filter(c => C.isBotUser(c.user) && !C.isStatus(c) && !/next one can run after|already queued for/.test(c.body || ""));
   const lastBot = bot[bot.length - 1];
   if (!lastBot) return null;
   const author = issue.user && issue.user.login;

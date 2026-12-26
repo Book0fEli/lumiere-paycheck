@@ -164,6 +164,25 @@ const newIssue = (n, title, body, extra = {}) => ({ number: n, title, body, stat
     ok(/\| queued \|/.test(gh.log[gh.log.length - 1].body), "status shows it queued");
   }
 
+  section("#71 (Dec 26): a /retest sent too early is queued once the 24 hours pass");
+  {
+    let T = Date.parse("2026-12-21T23:28:49Z");
+    const U = "https://bitcoinstratigraphy.com/api/v1/guard/context/verify";
+    const api = fakeApi({ [U]: { grade: "C", score: 74, pending: false, request: { requestedAt: "2026-12-21T20:48:41.655Z", doneAt: "2026-12-21T20:49:37.941Z" }, lastPaidTest: { at: "2026-12-21T20:49:37.945Z", outcome: "payment_failed", sellerRejected: true } } }, { clock: () => T });
+    const bot = { login: "github-actions[bot]", type: "Bot" };
+    const gh = fakeGitHub({ issues: [newIssue(71, "Grade dispute: bitcoinstratigraphy.com", `### Endpoint URL\n\n${U}`, { user: user("CharlesStrogish"), created_at: "2026-12-11T16:00:00Z", labels: [{ name: "grade-dispute" }, { name: "grade-dispute:answered" }], comments: [
+      { id: 1, user: bot, created_at: "2026-12-11T16:01:00Z", body: "Thanks for flagging this. Here's where" },
+      { id: 2, user: bot, created_at: "2026-12-21T23:28:49Z", body: "The re-test is done. Here's what it found:\n<!-- result:tested -->" },
+      { id: 3, user: user(OWNER), created_at: "2026-12-21T23:29:44Z", body: "@CharlesStrogish the re-test got further this time..." } ] })] });
+    gh.clock = () => T;
+    T = Date.parse("2026-12-22T00:11:46Z");
+    await commented(gh, 71, { id: 4, user: user("CharlesStrogish"), created_at: new Date(T).toISOString(), body: "Fixed and deployed.\n\n/retest" }, api);
+    ok(/next one can run after/.test(gh.log[gh.log.length - 1].body), "too early: says when");
+    T = Date.parse("2026-12-22T21:00:00Z");
+    await sweepAll(gh, api, T); await sweepAll(gh, api, T + 60_000);
+    ok(gh.log.filter(x => x.op === "comment" && /New paid re-test queued/.test(x.body)).length === 1, "the sweep queues it after the 24 hours, exactly once", gh.log.slice(-3).map(x => x.body && x.body.slice(0, 80)).join(" | "));
+  }
+
   section("Duplicates");
   {
     const U = "https://api.vextorium.com/v1/abi-decode";

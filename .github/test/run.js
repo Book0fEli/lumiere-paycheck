@@ -183,6 +183,26 @@ const newIssue = (n, title, body, extra = {}) => ({ number: n, title, body, stat
     ok(gh.log.filter(x => x.op === "comment" && /New paid re-test queued/.test(x.body)).length === 1, "the sweep queues it after the 24 hours, exactly once", gh.log.slice(-3).map(x => x.body && x.body.slice(0, 80)).join(" | "));
   }
 
+  section("Dec 26: a queued re-test held by a daily limit says why, right away");
+  {
+    const T = Date.parse("2026-12-26T02:00:00Z");
+    const U = "https://bitcoinstratigraphy.com/api/v1/guard/context/verify";
+    const st = { [U]: { grade: "C", score: 74, pending: true, request: { requestedAt: "2026-12-26T01:04:06.981Z", doneAt: null }, lastPaidTest: { at: "2026-12-21T20:49:37.945Z", outcome: "payment_failed", sellerRejected: true },
+      held: { at: "2026-12-26T01:43:00Z", code: "dispute_budget", text: "Today's budget for dispute re-tests is used up, so it runs after 00:00 UTC." } } };
+    const api = fakeApi(st, { clock: () => T });
+    const bot = { login: "github-actions[bot]", type: "Bot" };
+    const gh = fakeGitHub({ issues: [newIssue(71, "Grade dispute: bitcoinstratigraphy.com", `### Endpoint URL\n\n${U}`, { user: user("CharlesStrogish"), created_at: "2026-12-11T16:00:00Z", labels: [{ name: "grade-dispute" }], comments: [
+      { id: 1, user: bot, created_at: "2026-12-11T16:01:00Z", body: "Thanks for flagging this. Here's where" },
+      { id: 5, user: user(OWNER), created_at: "2026-12-26T01:03:54Z", body: "/retest" },
+      { id: 6, user: bot, created_at: "2026-12-26T01:04:07Z", body: "🔁 **New paid re-test queued** for `x` (asked for with /retest).\n<!-- requeue-for:5 -->" } ] })] });
+    gh.clock = () => T;
+    await sweepAll(gh, api, T);
+    const status = gh.log.filter(x => /hasn't run yet because/.test(x.body || ""));
+    ok(status.length === 1 && /today's budget for dispute re-tests is used up, so it runs after 00:00 UTC\. Waiting never affects the grade/.test(status[0].body), "status names the limit (under 3 hours old)", gh.log.map(x => (x.body || "").slice(0, 120)).join(" | "));
+    await sweepAll(gh, api, T + 60_000);
+    ok(gh.log.filter(x => x.op === "comment").length <= 1, "no new comment on the next sweep (edited in place)");
+  }
+
   section("Duplicates");
   {
     const U = "https://api.vextorium.com/v1/abi-decode";

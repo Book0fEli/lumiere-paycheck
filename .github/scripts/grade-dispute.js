@@ -183,7 +183,12 @@ async function followUp({ github, repo, issue, fetchImpl, now }) {
   if (!urls.length) return "no url";
   const comments = await github.paginate(github.rest.issues.listComments, { ...repo, issue_number: n, per_page: 100 });
   const owner = repo.owner.toLowerCase();
-  const maintainer = comments.some(c => (c.user?.login || "").toLowerCase() === owner);
+  // Dec 26 (#71): only a maintainer reply after our latest comment means "they're handling it". A /retest from the
+  // maintainer, or a reply the bot has since answered (a re-test queued after it), no longer silences the status line.
+  const ownBot = comments.filter(c => c.user?.type === "Bot" && !C.isStatus(c));
+  const lastBotAt = ownBot.length ? Date.parse(ownBot[ownBot.length - 1].created_at) : 0;
+  const maintainer = comments.some(c => (c.user?.login || "").toLowerCase() === owner && Date.parse(c.created_at) > lastBotAt
+    && String(c.body || "").replace(/^\s*\/[a-z]+\s*$/gim, "").trim().length > 0);
   const first = comments.find(c => c.user?.type === "Bot" && /Here's where/.test(c.body || ""));
   const before = gradesBefore(first?.body, urls);
 
@@ -246,9 +251,11 @@ async function followUp({ github, repo, issue, fetchImpl, now }) {
     // that says what it's waiting for, so nobody has to ask.
     const oldest = pendingRows.map(x => x.j.request && x.j.request.requestedAt).filter(Boolean).sort()[0];
     // A skipped try is said right away (its request is re-queued daily, so its age never reaches 3 hours).
-    if (oldest && !blocked.length && (pendingRows.some(x => x.j.lastSkip) || now - Date.parse(oldest) > 3 * 3600_000)) {      // held ones were already explained
+    if (oldest && !blocked.length && (pendingRows.some(x => x.j.lastSkip || x.j.held) || now - Date.parse(oldest) > 3 * 3600_000)) {      // held ones were already explained
       const skipped = pendingRows.filter(x => x.j.lastSkip);
-      const why = skipped.length ? `the last try was skipped (${C.utc(skipped[0].j.lastSkip.at)}): ${skipped[0].j.lastSkip.reason.text.replace(/^./, c => c.toLowerCase())} It's tried again daily`
+      const waiting = pendingRows.find(x => x.j.held && x.j.held.text);   // Dec 26: the server says why it hasn't had its turn
+      const why = waiting && !skipped.length ? waiting.j.held.text.replace(/^./, c => c.toLowerCase()).replace(/\.$/, "")
+        : skipped.length ? `the last try was skipped (${C.utc(skipped[0].j.lastSkip.at)}): ${skipped[0].j.lastSkip.reason.text.replace(/^./, c => c.toLowerCase())} It's tried again daily`
         : pendingRows.some(x => x.j.networkPaused) ? `paid tests on ${C.networkName((pendingRows.find(x => x.j.networkPaused) || {}).j.network)} are paused right now; it runs as soon as they resume`
         : "the queue shares a daily test budget, so on busy days a re-test can wait until the next day";
       await C.upsertStatus({ github, repo, n, body: [
